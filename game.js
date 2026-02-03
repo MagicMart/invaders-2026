@@ -24,6 +24,9 @@ function resizeCanvas() {
     // Set actual canvas resolution
     canvas.width = NATIVE_WIDTH;
     canvas.height = NATIVE_HEIGHT;
+
+    // Re-apply context settings after resize
+    ctx.imageSmoothingEnabled = false;
 }
 
 window.addEventListener('resize', resizeCanvas);
@@ -294,8 +297,14 @@ function updateAliens() {
 // Check collisions
 function checkCollisions() {
     // Player bullets vs aliens
-    bullets.forEach((bullet, bulletIndex) => {
-        aliens.forEach(alien => {
+    const bulletsToRemove = new Set();
+
+    for (let bulletIndex = 0; bulletIndex < bullets.length; bulletIndex++) {
+        const bullet = bullets[bulletIndex];
+
+        for (let alienIndex = 0; alienIndex < aliens.length; alienIndex++) {
+            const alien = aliens[alienIndex];
+
             if (alien.alive &&
                 bullet.x < alien.x + alien.width &&
                 bullet.x + bulletWidth > alien.x &&
@@ -303,24 +312,34 @@ function checkCollisions() {
                 bullet.y + bulletHeight > alien.y) {
 
                 alien.alive = false;
-                bullets.splice(bulletIndex, 1);
+                bulletsToRemove.add(bulletIndex);
                 gameState.score += alien.type * 10;
                 updateScore();
+                break; // Bullet can only hit one alien
             }
-        });
-    });
+        }
+    }
+
+    // Remove hit bullets (iterate backwards to avoid index issues)
+    bullets = bullets.filter((_, index) => !bulletsToRemove.has(index));
 
     // Alien bullets vs player
-    alienBullets.forEach((bullet, index) => {
+    const alienBulletsToRemove = new Set();
+
+    for (let index = 0; index < alienBullets.length; index++) {
+        const bullet = alienBullets[index];
+
         if (bullet.x < player.x + player.width &&
             bullet.x + bulletWidth > player.x &&
             bullet.y < player.y + player.height &&
             bullet.y + bulletHeight > player.y) {
 
-            alienBullets.splice(index, 1);
+            alienBulletsToRemove.add(index);
             loseLife();
         }
-    });
+    }
+
+    alienBullets = alienBullets.filter((_, index) => !alienBulletsToRemove.has(index));
 
     // Check if aliens reached bottom
     aliens.forEach(alien => {
@@ -480,7 +499,6 @@ function gameLoop() {
 
 // Keyboard controls
 document.addEventListener('keydown', (e) => {
-    console.log(JSON.stringify(keys))
     keys[e.key] = true;
 
     if (e.key === 'ArrowLeft') {
@@ -493,7 +511,9 @@ document.addEventListener('keydown', (e) => {
             shoot();
         }
     } else if (e.key === 'p' || e.key === 'P') {
-        gameState.paused = !gameState.paused;
+        if (!gameState.gameOver) {
+            gameState.paused = !gameState.paused;
+        }
     }
 });
 
