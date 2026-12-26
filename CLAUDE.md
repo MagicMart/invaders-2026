@@ -21,7 +21,7 @@ All logic is in `game.js`, loaded as a classic script (not a module). `types.js`
 
 **Canvas and DOM split.** The playfield is drawn on a canvas with a fixed 320x240 native resolution, scaled by an integer factor in CSS (`resizeCanvas`) with smoothing disabled. All positions and sizes in game code are in native pixels. Score, lives, level, the difficulty menu and the game-over panel are HTML elements, so state changes must be pushed to the DOM (`updateScore`, `updateLives`, `updateLevel`). The menu and game-over buttons call `startGame` and `restartGame` through inline `onclick` attributes, so those functions must stay global.
 
-**Game flow.** One `requestAnimationFrame` loop runs from page load and never stops. `gameStarted`, `gameState.gameOver` and `gameState.paused` decide what each frame does. `restartGame` only returns to the difficulty menu; the actual reset happens in `startGame`, so new per-game state must be reset there.
+**Game flow.** One `requestAnimationFrame` loop runs from page load and never stops. `gameStarted`, `gameState.gameOver` and `gameState.paused` decide what each frame does. After the player is hit, `hitPauseTimer` also freezes play briefly while the screen flashes. `restartGame` only returns to the difficulty menu; the actual reset happens in `startGame`, so new per-game state must be reset there.
 
 **Timing.** Movement and timers are in pixels per second and seconds, multiplied by the global `deltaTime` (capped at `MAX_DELTA_TIME`). The alien drop on hitting an edge is a fixed step and is deliberately not scaled.
 

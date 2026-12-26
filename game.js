@@ -64,6 +64,11 @@ const player = {
     dx: 0
 };
 
+// Freeze and screen flash when the player is hit
+const hitPauseDuration = 0.4; // Seconds
+const hitFlashOpacity = 0.7; // Opacity at the moment of the hit, fading to 0 over the pause
+let hitPauseTimer = 0; // Seconds until play resumes
+
 // Bullets
 /** @type {Bullet[]} */
 let bullets = [];
@@ -580,9 +585,9 @@ function checkCollisions() {
     }
 }
 
-// Shoot a bullet, unless the menu is showing or the last shot was less than playerShotDelay ago
+// Shoot a bullet, unless the menu is showing, play is frozen after a hit or the last shot was less than playerShotDelay ago
 function shoot() {
-    if (!gameStarted || playerShotTimer > 0) return;
+    if (!gameStarted || hitPauseTimer > 0 || playerShotTimer > 0) return;
     playerShotTimer = playerShotDelay;
 
     bullets.push({
@@ -592,15 +597,23 @@ function shoot() {
     sounds.playerShot();
 }
 
-// Lose a life
+// Lose a life and start the hit pause and flash
 function loseLife() {
     gameState.lives--;
+    hitPauseTimer = hitPauseDuration;
     updateLives();
 
     if (gameState.lives <= 0) {
         endGame();
     } else {
         sounds.lifeLost();
+    }
+}
+
+// Count down the hit pause, then move the player back to the center unless the game is over
+function updateHitPause() {
+    hitPauseTimer = Math.max(0, hitPauseTimer - deltaTime);
+    if (hitPauseTimer === 0 && !gameState.gameOver) {
         player.x = NATIVE_WIDTH / 2 - 10;
     }
 }
@@ -667,6 +680,7 @@ function startGame(difficulty) {
     alienBullets = [];
     particles = [];
     playerShotTimer = 0;
+    hitPauseTimer = 0;
 
     // Reset timing
     lastFrameTime = 0;
@@ -708,6 +722,12 @@ function draw() {
     bullets.forEach(drawBullet);
     alienBullets.forEach(drawAlienBullet);
 
+    if (hitPauseTimer > 0) {
+        const opacity = hitFlashOpacity * hitPauseTimer / hitPauseDuration;
+        ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
     if (gameState.paused) {
         ctx.fillStyle = '#0f0';
         ctx.font = '20px Courier New';
@@ -746,17 +766,26 @@ function gameLoop(currentTime) {
     }
 
     if (gameState.gameOver) {
+        // Let the flash from the final hit fade out
+        if (hitPauseTimer > 0) {
+            updateHitPause();
+            draw();
+        }
         // Keep polling for restart input
         requestAnimationFrame(gameLoop);
         return;
     }
 
     if (!gameState.paused && deltaTime > 0) {
-        updatePlayer();
-        updateBullets();
-        updateAliens();
-        updateParticles();
-        checkCollisions();
+        if (hitPauseTimer > 0) {
+            updateHitPause();
+        } else {
+            updatePlayer();
+            updateBullets();
+            updateAliens();
+            updateParticles();
+            checkCollisions();
+        }
     }
 
     draw();
