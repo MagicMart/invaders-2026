@@ -1,0 +1,34 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+A browser game in plain JavaScript with no dependencies, `package.json`, build step, linter or tests.
+
+- Run: open `index.html` in a browser, or serve the folder with `python -m http.server`.
+- Type check (`game.js` uses `//@ts-check` with JSDoc types):
+
+  ```
+  npx --yes -p typescript tsc --noEmit --allowJs --checkJs --target es2022 --lib es2022,dom game.js types.js
+  ```
+
+Behaviour changes can only be verified by playing the game in a browser.
+
+## Architecture
+
+All logic is in `game.js`, loaded as a classic script (not a module). `types.js` holds only JSDoc typedefs; `game.js` pulls them in with a `/// <reference>` comment and `index.html` does not load it.
+
+**Canvas and DOM split.** The playfield is drawn on a canvas with a fixed 320x240 native resolution, scaled by an integer factor in CSS (`resizeCanvas`) with smoothing disabled. All positions and sizes in game code are in native pixels. Score, lives, level, the difficulty menu and the game-over panel are HTML elements, so state changes must be pushed to the DOM (`updateScore`, `updateLives`, `updateLevel`). The menu and game-over buttons call `startGame` and `restartGame` through inline `onclick` attributes, so those functions must stay global.
+
+**Game flow.** One `requestAnimationFrame` loop runs from page load and never stops. `gameStarted`, `gameState.gameOver` and `gameState.paused` decide what each frame does. `restartGame` only returns to the difficulty menu; the actual reset happens in `startGame`, so new per-game state must be reset there.
+
+**Timing.** Movement and timers are in pixels per second and seconds, multiplied by the global `deltaTime` (capped at `MAX_DELTA_TIME`). The alien drop on hitting an edge is a fixed step and is deliberately not scaled.
+
+**Difficulty and speed.** `difficultySettings` gives the base `alienSpeed` and the amount added per level. `updateAliens` also multiplies it up as aliens in the current wave die.
+
+**Input.** Keyboard uses event handlers; the gamepad is polled every frame by `pollGamepad`. Both write `player.dx`, and the gamepad only zeroes it when no arrow key is held, so changes to movement need to account for both. Gamepad actions are edge-triggered through the `*Pressed` flags in `gamepadState`.
+
+## License
+
+`LICENSE` permits non-commercial use only.

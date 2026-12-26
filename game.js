@@ -24,16 +24,19 @@ function resizeCanvas() {
     // Set actual canvas resolution
     canvas.width = NATIVE_WIDTH;
     canvas.height = NATIVE_HEIGHT;
+
+    // Re-apply context settings after resize
+    ctx.imageSmoothingEnabled = false;
 }
 
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
-// Difficulty settings
+// Difficulty settings (speeds in pixels per second)
 const difficultySettings = {
-    easy: { baseSpeed: 0.12, speedIncrement: 0.08 },
-    medium: { baseSpeed: 0.2, speedIncrement: 0.12 },
-    hard: { baseSpeed: 0.32, speedIncrement: 0.16 }
+    easy: { baseSpeed: 7.2, speedIncrement: 4.8 },
+    medium: { baseSpeed: 12, speedIncrement: 7.2 },
+    hard: { baseSpeed: 19.2, speedIncrement: 9.6 }
 };
 
 /** @type {'easy' | 'medium' | 'hard'} */
@@ -57,14 +60,14 @@ const player = {
     y: NATIVE_HEIGHT - 24,
     width: 20,
     height: 12,
-    speed: 1.2,
+    speed: 72, // pixels per second
     dx: 0
 };
 
 // Bullets
 /** @type {Bullet[]} */
 let bullets = [];
-const bulletSpeed = 2;
+const bulletSpeed = 120; // pixels per second
 const bulletWidth = 2;
 const bulletHeight = 6;
 
@@ -76,7 +79,7 @@ const alienCols = 11;
 const alienWidth = 16;
 const alienHeight = 12;
 const alienPadding = 4;
-let alienSpeed = 0.2;
+let alienSpeed = 12; // pixels per second
 let alienDirection = 1;
 let alienDropDistance = 8;
 const alienSpeedUpMultiplier = 3; // Max speed increase as aliens are destroyed
@@ -84,7 +87,7 @@ const alienSpeedUpMultiplier = 3; // Max speed increase as aliens are destroyed
 // Alien bullets
 /** @type {Bullet[]} */
 let alienBullets = [];
-const alienShootChance = 0.0003;
+const alienBulletSpeed = 72; // pixels per second
 
 // Keyboard state
 /** @type {Record<string, boolean>} */
@@ -98,6 +101,11 @@ const gamepadState = {
     pausePressed: false,
     restartPressed: false
 };
+
+// Timing
+let lastFrameTime = 0; // Will be initialized on first frame
+let deltaTime = 0;
+const MAX_DELTA_TIME = 0.1; // Cap at 100ms (10 FPS minimum)
 
 // Gamepad event listeners
 window.addEventListener('gamepadconnected', (e) => {
@@ -180,7 +188,8 @@ function createAliens() {
                 width: alienWidth,
                 height: alienHeight,
                 alive: true,
-                type: row < 1 ? 3 : row < 3 ? 2 : 1 // Different point values
+                type: row < 1 ? 3 : row < 3 ? 2 : 1, // Different point values
+                shootTimer: Math.random() * 3 + 3 // 3-6 seconds initial
             });
         }
     }
@@ -233,7 +242,7 @@ function drawAlienBullet(bullet) {
 
 // Update player position
 function updatePlayer() {
-    player.x += player.dx;
+    player.x += player.dx * deltaTime;
 
     // Boundaries
     if (player.x < 0) player.x = 0;
@@ -245,12 +254,12 @@ function updatePlayer() {
 // Update bullets
 function updateBullets() {
     bullets = bullets.filter(bullet => {
-        bullet.y -= bulletSpeed;
+        bullet.y -= bulletSpeed * deltaTime;
         return bullet.y > 0;
     });
 
     alienBullets = alienBullets.filter(bullet => {
-        bullet.y += 1.2;
+        bullet.y += alienBulletSpeed * deltaTime;
         return bullet.y < canvas.height;
     });
 }
@@ -268,25 +277,27 @@ function updateAliens() {
     aliens.forEach(alien => {
         if (!alien.alive) return;
 
-        alien.x += currentSpeed * alienDirection;
+        alien.x += currentSpeed * alienDirection * deltaTime;
 
         if (alien.x <= 0 || alien.x + alien.width >= canvas.width) {
             hitEdge = true;
         }
 
-        // Alien shooting
-        if (Math.random() < alienShootChance) {
+        // Time-based alien shooting
+        alien.shootTimer -= deltaTime;
+        if (alien.shootTimer <= 0) {
             alienBullets.push({
                 x: alien.x + alien.width / 2,
                 y: alien.y + alien.height
             });
+            alien.shootTimer = Math.random() * 3 + 3; // Reset to 3-6 seconds
         }
     });
 
     if (hitEdge) {
         alienDirection *= -1;
         aliens.forEach(alien => {
-            if (alien.alive) alien.y += alienDropDistance;
+            if (alien.alive) alien.y += alienDropDistance; // No deltaTime - instant drop
         });
     }
 }
@@ -294,8 +305,14 @@ function updateAliens() {
 // Check collisions
 function checkCollisions() {
     // Player bullets vs aliens
-    bullets.forEach((bullet, bulletIndex) => {
-        aliens.forEach(alien => {
+    const bulletsToRemove = new Set();
+
+    for (let bulletIndex = 0; bulletIndex < bullets.length; bulletIndex++) {
+        const bullet = bullets[bulletIndex];
+
+        for (let alienIndex = 0; alienIndex < aliens.length; alienIndex++) {
+            const alien = aliens[alienIndex];
+
             if (alien.alive &&
                 bullet.x < alien.x + alien.width &&
                 bullet.x + bulletWidth > alien.x &&
@@ -303,24 +320,34 @@ function checkCollisions() {
                 bullet.y + bulletHeight > alien.y) {
 
                 alien.alive = false;
-                bullets.splice(bulletIndex, 1);
+                bulletsToRemove.add(bulletIndex);
                 gameState.score += alien.type * 10;
                 updateScore();
+                break; // Bullet can only hit one alien
             }
-        });
-    });
+        }
+    }
+
+    // Remove hit bullets (iterate backwards to avoid index issues)
+    bullets = bullets.filter((_, index) => !bulletsToRemove.has(index));
 
     // Alien bullets vs player
-    alienBullets.forEach((bullet, index) => {
+    const alienBulletsToRemove = new Set();
+
+    for (let index = 0; index < alienBullets.length; index++) {
+        const bullet = alienBullets[index];
+
         if (bullet.x < player.x + player.width &&
             bullet.x + bulletWidth > player.x &&
             bullet.y < player.y + player.height &&
             bullet.y + bulletHeight > player.y) {
 
-            alienBullets.splice(index, 1);
+            alienBulletsToRemove.add(index);
             loseLife();
         }
-    });
+    }
+
+    alienBullets = alienBullets.filter((_, index) => !alienBulletsToRemove.has(index));
 
     // Check if aliens reached bottom
     aliens.forEach(alien => {
@@ -407,6 +434,10 @@ function startGame(difficulty) {
     bullets = [];
     alienBullets = [];
 
+    // Reset timing
+    lastFrameTime = 0;
+    deltaTime = 0;
+
     createAliens();
     updateScore();
     updateLives();
@@ -451,7 +482,25 @@ function draw() {
 }
 
 // Game loop
-function gameLoop() {
+/**
+ * @param {number} currentTime
+ */
+function gameLoop(currentTime) {
+    // Calculate delta time
+    if (lastFrameTime === 0) {
+        // First frame - don't update physics
+        lastFrameTime = currentTime;
+        deltaTime = 0;
+    } else {
+        deltaTime = (currentTime - lastFrameTime) / 1000; // Convert to seconds
+        lastFrameTime = currentTime;
+
+        // Clamp delta time to prevent huge jumps
+        if (deltaTime > MAX_DELTA_TIME) {
+            deltaTime = MAX_DELTA_TIME;
+        }
+    }
+
     // Poll gamepad input every frame (even when game over for restart)
     pollGamepad();
 
@@ -467,7 +516,7 @@ function gameLoop() {
         return;
     }
 
-    if (!gameState.paused) {
+    if (!gameState.paused && deltaTime > 0) {
         updatePlayer();
         updateBullets();
         updateAliens();
@@ -480,7 +529,6 @@ function gameLoop() {
 
 // Keyboard controls
 document.addEventListener('keydown', (e) => {
-    console.log(JSON.stringify(keys))
     keys[e.key] = true;
 
     if (e.key === 'ArrowLeft') {
@@ -493,7 +541,9 @@ document.addEventListener('keydown', (e) => {
             shoot();
         }
     } else if (e.key === 'p' || e.key === 'P') {
-        gameState.paused = !gameState.paused;
+        if (!gameState.gameOver) {
+            gameState.paused = !gameState.paused;
+        }
     }
 });
 
@@ -506,4 +556,4 @@ document.addEventListener('keyup', (e) => {
 });
 
 // Start game loop (waits for difficulty selection)
-gameLoop();
+requestAnimationFrame(gameLoop);
