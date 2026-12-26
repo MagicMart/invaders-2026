@@ -88,14 +88,14 @@ const alienHeight = 12;
 const alienPadding = 4;
 let alienSpeed = 12; // pixels per second
 let alienDirection = 1;
-let alienDropDistance = 8;
+let alienDropDistance = 8; // Native pixels per drop
 const alienSpeedUpMultiplier = 3; // Added to a base multiplier of 1 as aliens are destroyed, so the last alien moves at almost 4x alienSpeed
 
 // Alien bullets
 /** @type {Bullet[]} */
 let alienBullets = [];
 const alienBulletSpeed = 72; // pixels per second
-let alienShotTimer = 0; // Seconds until the wave's next shot, set by createAliens
+let alienShotTimer = 0; // Seconds until the wave's next shot, set by createAliens and after each shot
 
 // Explosion particles
 /** @type {Particle[]} */
@@ -135,7 +135,7 @@ let muted = loadMuted();
 // Alien march
 const marchNotes = [98, 87, 78, 73]; // Hz
 const marchInterval = 0.8; // Seconds between notes with a full wave, shortened as aliens are destroyed
-let marchTimer = 0; // Seconds until the next note, set by createAliens
+let marchTimer = 0; // Seconds until the next note, set by createAliens and after each note
 let marchStep = 0; // Index of the next note in marchNotes
 
 /**
@@ -391,7 +391,7 @@ function drawAlien(alien) {
 
     ctx.fillStyle = alienColor(alien.type);
 
-    // Simple alien shape (scaled to 40% of original)
+    // Simple alien shape
     ctx.fillRect(alien.x + 2, alien.y, 12, 8);
     ctx.fillRect(alien.x, alien.y + 4, 16, 6);
     ctx.fillRect(alien.x + 4, alien.y + 10, 2, 2);
@@ -417,7 +417,7 @@ function drawAlienBullet(bullet) {
 }
 
 /**
- * Draw explosion particle, shrinking from 4 pixels to 1 as its life runs out
+ * Draw explosion particle, shrinking to 1 pixel as its life runs out
  * @param {Particle} particle
  */
 function drawParticle(particle) {
@@ -739,7 +739,7 @@ function draw() {
 
 // Game loop
 /**
- * @param {number} currentTime
+ * @param {number} currentTime Milliseconds, from requestAnimationFrame
  */
 function gameLoop(currentTime) {
     // Calculate delta time
