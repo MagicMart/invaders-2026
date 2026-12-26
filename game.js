@@ -81,7 +81,7 @@ const alienPadding = 4;
 let alienSpeed = 12; // pixels per second
 let alienDirection = 1;
 let alienDropDistance = 8;
-const alienSpeedUpMultiplier = 3; // Max speed increase as aliens are destroyed
+const alienSpeedUpMultiplier = 3; // Added to a base multiplier of 1 as aliens are destroyed, so the last alien moves at almost 4x alienSpeed
 
 // Alien bullets
 /** @type {Bullet[]} */
@@ -196,10 +196,10 @@ function createAliens() {
 
 // Draw player
 function drawPlayer() {
-    if (playerImage.complete) {
+    if (playerImage.complete && playerImage.naturalWidth > 0) {
         ctx.drawImage(playerImage, player.x, player.y, player.width, player.height);
     } else {
-        // Fallback to rectangle if image not loaded
+        // Fallback to rectangle if image is still loading or failed to load
         ctx.fillStyle = '#0f0';
         ctx.fillRect(player.x, player.y, player.width, player.height);
     }
@@ -327,7 +327,7 @@ function checkCollisions() {
         }
     }
 
-    // Remove hit bullets (iterate backwards to avoid index issues)
+    // Remove hit bullets
     bullets = bullets.filter((_, index) => !bulletsToRemove.has(index));
 
     // Alien bullets vs player
@@ -348,7 +348,7 @@ function checkCollisions() {
 
     alienBullets = alienBullets.filter((_, index) => !alienBulletsToRemove.has(index));
 
-    // Check if aliens reached bottom
+    // Check if aliens reached the top of the player's ship
     aliens.forEach(alien => {
         if (alien.alive && alien.y + alien.height >= player.y) {
             endGame();
@@ -459,8 +459,8 @@ function restartGame() {
 
 // Draw everything
 function draw() {
-    // Draw background image (or clear if not loaded)
-    if (backgroundImage.complete) {
+    // Draw background image (or clear if still loading or failed to load)
+    if (backgroundImage.complete && backgroundImage.naturalWidth > 0) {
         ctx.drawImage(backgroundImage, 0, 0, canvas.width, canvas.height);
     } else {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
