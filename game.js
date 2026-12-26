@@ -1,4 +1,3 @@
-//@ts-check
 /// <reference path="./types.js" />
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('gameCanvas'));
@@ -32,11 +31,12 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
-// Difficulty settings (speeds in pixels per second)
+// Difficulty settings (speeds in pixels per second, shot delays in seconds)
+// Shot delays are the time between shots for the whole wave, not for each alien
 const difficultySettings = {
-    easy: { baseSpeed: 7.2, speedIncrement: 4.8 },
-    medium: { baseSpeed: 12, speedIncrement: 7.2 },
-    hard: { baseSpeed: 19.2, speedIncrement: 9.6 }
+    easy: { baseSpeed: 7.2, speedIncrement: 4.8, minShotDelay: 1.2, maxShotDelay: 2.4 },
+    medium: { baseSpeed: 12, speedIncrement: 7.2, minShotDelay: 0.7, maxShotDelay: 1.5 },
+    hard: { baseSpeed: 19.2, speedIncrement: 9.6, minShotDelay: 0.4, maxShotDelay: 0.9 }
 };
 
 /** @type {'easy' | 'medium' | 'hard'} */
@@ -70,6 +70,8 @@ let bullets = [];
 const bulletSpeed = 120; // pixels per second
 const bulletWidth = 2;
 const bulletHeight = 6;
+const playerShotDelay = 0.3; // Minimum seconds between player shots
+let playerShotTimer = 0; // Seconds until the player can shoot again
 
 // Aliens
 /** @type {Alien[]} */
@@ -82,12 +84,13 @@ const alienPadding = 4;
 let alienSpeed = 12; // pixels per second
 let alienDirection = 1;
 let alienDropDistance = 8;
-const alienSpeedUpMultiplier = 3; // Max speed increase as aliens are destroyed
+const alienSpeedUpMultiplier = 3; // Added to a base multiplier of 1 as aliens are destroyed, so the last alien moves at almost 4x alienSpeed
 
 // Alien bullets
 /** @type {Bullet[]} */
 let alienBullets = [];
 const alienBulletSpeed = 72; // pixels per second
+let alienShotTimer = 0; // Seconds until the wave's next shot, set by createAliens
 
 // Keyboard state
 /** @type {Record<string, boolean>} */
@@ -177,9 +180,19 @@ backgroundImage.src = 'images/game_background.jpg';
 const playerImage = new Image();
 playerImage.src = 'images/player.png';
 
-// Initialize aliens
+/**
+ * Pick a random delay before the wave's next shot, within the current difficulty's range
+ * @returns {number} Delay in seconds
+ */
+function randomShotDelay() {
+    const { minShotDelay, maxShotDelay } = difficultySettings[currentDifficulty];
+    return minShotDelay + Math.random() * (maxShotDelay - minShotDelay);
+}
+
+// Initialize aliens and the wave's shot timer
 function createAliens() {
     aliens = [];
+    alienShotTimer = randomShotDelay();
     for (let row = 0; row < alienRows; row++) {
         for (let col = 0; col < alienCols; col++) {
             aliens.push({
@@ -188,8 +201,7 @@ function createAliens() {
                 width: alienWidth,
                 height: alienHeight,
                 alive: true,
-                type: row < 1 ? 3 : row < 3 ? 2 : 1, // Different point values
-                shootTimer: Math.random() * 3 + 3 // 3-6 seconds initial
+                type: row < 1 ? 3 : row < 3 ? 2 : 1 // Different point values
             });
         }
     }
@@ -197,10 +209,10 @@ function createAliens() {
 
 // Draw player
 function drawPlayer() {
-    if (playerImage.complete) {
+    if (playerImage.complete && playerImage.naturalWidth > 0) {
         ctx.drawImage(playerImage, player.x, player.y, player.width, player.height);
     } else {
-        // Fallback to rectangle if image not loaded
+        // Fallback to rectangle if image is still loading or failed to load
         ctx.fillStyle = '#0f0';
         ctx.fillRect(player.x, player.y, player.width, player.height);
     }
@@ -240,8 +252,9 @@ function drawAlienBullet(bullet) {
     ctx.fillRect(bullet.x, bullet.y, bulletWidth, bulletHeight);
 }
 
-// Update player position
+// Update player position and shot cooldown
 function updatePlayer() {
+    playerShotTimer = Math.max(0, playerShotTimer - deltaTime);
     player.x += player.dx * deltaTime;
 
     // Boundaries
@@ -269,7 +282,8 @@ function updateAliens() {
     let hitEdge = false;
 
     // Speed up as aliens are destroyed
-    const aliveCount = aliens.filter(a => a.alive).length;
+    const aliveAliens = aliens.filter(a => a.alive);
+    const aliveCount = aliveAliens.length;
     const totalAliens = alienRows * alienCols;
     const speedMultiplier = 1 + ((totalAliens - aliveCount) / totalAliens) * alienSpeedUpMultiplier;
     const currentSpeed = alienSpeed * speedMultiplier;
@@ -282,17 +296,18 @@ function updateAliens() {
         if (alien.x <= 0 || alien.x + alien.width >= canvas.width) {
             hitEdge = true;
         }
-
-        // Time-based alien shooting
-        alien.shootTimer -= deltaTime;
-        if (alien.shootTimer <= 0) {
-            alienBullets.push({
-                x: alien.x + alien.width / 2,
-                y: alien.y + alien.height
-            });
-            alien.shootTimer = Math.random() * 3 + 3; // Reset to 3-6 seconds
-        }
     });
+
+    // One random living alien shoots each time the wave's timer runs out
+    alienShotTimer -= deltaTime;
+    if (alienShotTimer <= 0) {
+        const shooter = aliveAliens[Math.floor(Math.random() * aliveCount)];
+        alienBullets.push({
+            x: shooter.x + shooter.width / 2,
+            y: shooter.y + shooter.height
+        });
+        alienShotTimer = randomShotDelay();
+    }
 
     if (hitEdge) {
         alienDirection *= -1;
@@ -328,7 +343,7 @@ function checkCollisions() {
         }
     }
 
-    // Remove hit bullets (iterate backwards to avoid index issues)
+    // Remove hit bullets
     bullets = bullets.filter((_, index) => !bulletsToRemove.has(index));
 
     // Alien bullets vs player
@@ -349,7 +364,7 @@ function checkCollisions() {
 
     alienBullets = alienBullets.filter((_, index) => !alienBulletsToRemove.has(index));
 
-    // Check if aliens reached bottom
+    // Check if aliens reached the top of the player's ship
     aliens.forEach(alien => {
         if (alien.alive && alien.y + alien.height >= player.y) {
             endGame();
@@ -362,8 +377,11 @@ function checkCollisions() {
     }
 }
 
-// Shoot bullet
+// Shoot a bullet, unless the last shot was less than playerShotDelay ago
 function shoot() {
+    if (playerShotTimer > 0) return;
+    playerShotTimer = playerShotDelay;
+
     bullets.push({
         x: player.x + player.width / 2 - bulletWidth / 2,
         y: player.y
@@ -433,6 +451,7 @@ function startGame(difficulty) {
     player.x = NATIVE_WIDTH / 2 - 10;
     bullets = [];
     alienBullets = [];
+    playerShotTimer = 0;
 
     // Reset timing
     lastFrameTime = 0;
@@ -460,8 +479,8 @@ function restartGame() {
 
 // Draw everything
 function draw() {
-    // Draw background image (or clear if not loaded)
-    if (backgroundImage.complete) {
+    // Draw background image (or clear if still loading or failed to load)
+    if (backgroundImage.complete && backgroundImage.naturalWidth > 0) {
         ctx.drawImage(backgroundImage, 0, 0, canvas.width, canvas.height);
     } else {
         ctx.clearRect(0, 0, canvas.width, canvas.height);

@@ -7,10 +7,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A browser game in plain JavaScript with no dependencies, `package.json`, build step, linter or tests.
 
 - Run: open `index.html` in a browser, or serve the folder with `python -m http.server`.
-- Type check (`game.js` uses `//@ts-check` with JSDoc types):
+- Type check (`jsconfig.json` turns on strict checking of JSDoc types for every `.js` file, so files don't need `//@ts-check`):
 
   ```
-  npx --yes -p typescript tsc --noEmit --allowJs --checkJs --target es2022 --lib es2022,dom game.js types.js
+  npx --yes -p typescript tsc -p jsconfig.json
   ```
 
 Behaviour changes can only be verified by playing the game in a browser.
