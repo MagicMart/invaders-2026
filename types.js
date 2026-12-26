@@ -16,7 +16,6 @@
  * @property {number} height
  * @property {boolean} alive
  * @property {number} type
- * @property {number} shootTimer
  */
 
 /**
