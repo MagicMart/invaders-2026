@@ -17,7 +17,7 @@ Behaviour changes can only be verified by playing the game in a browser.
 
 ## Architecture
 
-All logic is in `game.js`, loaded as a classic script (not a module). `types.js` holds only JSDoc typedefs; `game.js` pulls them in with a `/// <reference>` comment and `index.html` does not load it.
+Game logic is in `game.js` and sound is in `audio.js`. Both are classic scripts (not modules, which browsers block when `index.html` is opened from disk), so they share one global scope. `index.html` loads `audio.js` first. `types.js` holds only JSDoc typedefs; `game.js` pulls them in with a `/// <reference>` comment and `index.html` does not load it.
 
 **Canvas and DOM split.** The playfield is drawn on a canvas with a fixed 320x240 native resolution, scaled by an integer factor in CSS (`resizeCanvas`) with smoothing disabled. All positions and sizes in game code are in native pixels. Score, lives, level, the difficulty menu and the game-over panel are HTML elements, so state changes must be pushed to the DOM (`updateScore`, `updateLives`, `updateLevel`). The menu and game-over buttons call `startGame` and `restartGame` through inline `onclick` attributes, so those functions must stay global.
 
@@ -29,7 +29,7 @@ All logic is in `game.js`, loaded as a classic script (not a module). `types.js`
 
 **Input.** Keyboard uses event handlers; the gamepad is polled every frame by `pollGamepad`. Both write `player.dx`, and the gamepad only zeroes it when no arrow key is held, so changes to movement need to account for both. Gamepad actions are edge-triggered through the `*Pressed` flags in `gamepadState`.
 
-**Sound.** Effects are generated with Web Audio (`playTone`, `playNoise`, the `sounds` table); there are no audio files. `startGame` calls `initAudio` because browsers need a user gesture first, and before that sounds do nothing. Everything is routed through `masterGain`, which is how mute works, so new sounds must connect to it too.
+**Sound.** Effects are generated with Web Audio in `audio.js` (`playTone`, `playNoise`, the `sounds` table); there are no audio files. `startGame` calls `initAudio` because browsers need a user gesture first, and before that sounds do nothing. Everything is routed through `masterGain`, which is how mute works, so new sounds must connect to it too. The alien march stays in `game.js` because it depends on `deltaTime` and the wave's speed.
 
 ## License
 
