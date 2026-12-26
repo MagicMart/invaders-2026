@@ -1,4 +1,3 @@
-//@ts-check
 /// <reference path="./types.js" />
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('gameCanvas'));
