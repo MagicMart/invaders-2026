@@ -110,6 +110,147 @@ let lastFrameTime = 0; // Will be initialized on first frame
 let deltaTime = 0;
 const MAX_DELTA_TIME = 0.1; // Cap at 100ms (10 FPS minimum)
 
+// Sound effects, generated with the Web Audio API so there are no audio files
+/** @type {AudioContext | null} */
+let audioCtx = null; // Created by initAudio, because browsers block audio until the user interacts with the page
+/** @type {GainNode | null} */
+let masterGain = null; // Every sound goes through this, so muting also silences sounds already playing
+/** @type {AudioBuffer | null} */
+let noiseBuffer = null;
+const MUTED_STORAGE_KEY = 'spaceInvadersMuted';
+let muted = loadMuted();
+
+// Alien march
+const marchNotes = [98, 87, 78, 73]; // Hz
+const marchInterval = 0.8; // Seconds between notes with a full wave, shortened as aliens are destroyed
+let marchTimer = 0; // Seconds until the next note, set by createAliens
+let marchStep = 0; // Index of the next note in marchNotes
+
+/**
+ * Read the saved mute setting
+ * @returns {boolean} False if nothing is saved or storage is blocked
+ */
+function loadMuted() {
+    try {
+        return localStorage.getItem(MUTED_STORAGE_KEY) === 'true';
+    } catch {
+        return false;
+    }
+}
+
+// Turn sound on or off and save the choice
+function toggleMute() {
+    muted = !muted;
+    if (masterGain) masterGain.gain.value = muted ? 0 : 1;
+    try {
+        localStorage.setItem(MUTED_STORAGE_KEY, String(muted));
+    } catch {
+        // Storage is blocked, so the setting only lasts until the page closes
+    }
+    updateMuteLabel();
+}
+
+// Set up audio on the first call, and resume it if the browser has suspended it
+function initAudio() {
+    if (!audioCtx) {
+        audioCtx = new AudioContext();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = muted ? 0 : 1;
+        masterGain.connect(audioCtx.destination);
+
+        // One second of white noise, reused by playNoise
+        noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+        const samples = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < samples.length; i++) {
+            samples[i] = Math.random() * 2 - 1;
+        }
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+/**
+ * Play a tone that slides between two pitches and fades out
+ * @param {OscillatorType} type
+ * @param {number} startFreq Hz
+ * @param {number} endFreq Hz
+ * @param {number} duration Seconds
+ * @param {number} volume 0 to 1
+ * @param {number} [delay] Seconds to wait before it starts
+ */
+function playTone(type, startFreq, endFreq, duration, volume, delay = 0) {
+    if (!audioCtx || !masterGain) return;
+    const start = audioCtx.currentTime + delay;
+    const end = start + duration;
+
+    const osc = audioCtx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(startFreq, start);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, end);
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, end); // An exponential ramp can't reach 0
+
+    osc.connect(gain).connect(masterGain);
+    osc.start(start);
+    osc.stop(end);
+}
+
+/**
+ * Play a burst of noise that fades out
+ * @param {number} duration Seconds, up to the 1 second length of noiseBuffer
+ * @param {number} volume 0 to 1
+ */
+function playNoise(duration, volume) {
+    if (!audioCtx || !masterGain) return;
+    const start = audioCtx.currentTime;
+    const end = start + duration;
+
+    const source = audioCtx.createBufferSource();
+    source.buffer = noiseBuffer;
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, end); // An exponential ramp can't reach 0
+
+    source.connect(gain).connect(masterGain);
+    source.start(start);
+    source.stop(end);
+}
+
+const sounds = {
+    playerShot: () => playTone('square', 880, 220, 0.15, 0.06),
+    alienShot: () => playTone('sawtooth', 330, 110, 0.2, 0.04),
+    alienHit: () => {
+        playNoise(0.15, 0.1);
+        playTone('square', 300, 60, 0.15, 0.06);
+    },
+    lifeLost: () => {
+        playNoise(0.4, 0.12);
+        playTone('sawtooth', 400, 50, 0.6, 0.1);
+    },
+    levelCleared: () => {
+        [523, 659, 784, 1047].forEach((freq, i) => playTone('square', freq, freq, 0.12, 0.06, i * 0.1));
+    },
+    gameOver: () => {
+        [392, 330, 262, 196].forEach((freq, i) => playTone('square', freq, freq * 0.9, 0.35, 0.08, i * 0.3));
+    }
+};
+
+/**
+ * Play the next march note when its timer runs out
+ * @param {number} speedMultiplier How much faster the aliens are moving than with a full wave
+ */
+function updateMarch(speedMultiplier) {
+    marchTimer -= deltaTime;
+    if (marchTimer > 0) return;
+
+    const freq = marchNotes[marchStep];
+    playTone('square', freq, freq * 0.8, 0.12, 0.1);
+    marchStep = (marchStep + 1) % marchNotes.length;
+    marchTimer = marchInterval / speedMultiplier;
+}
+
 // Gamepad event listeners
 window.addEventListener('gamepadconnected', (e) => {
     const event = /** @type {GamepadEvent} */ (e);
@@ -189,10 +330,12 @@ function randomShotDelay() {
     return minShotDelay + Math.random() * (maxShotDelay - minShotDelay);
 }
 
-// Initialize aliens and the wave's shot timer
+// Initialize aliens, the wave's shot timer and the march
 function createAliens() {
     aliens = [];
     alienShotTimer = randomShotDelay();
+    marchTimer = marchInterval;
+    marchStep = 0;
     for (let row = 0; row < alienRows; row++) {
         for (let col = 0; col < alienCols; col++) {
             aliens.push({
@@ -287,6 +430,7 @@ function updateAliens() {
     const totalAliens = alienRows * alienCols;
     const speedMultiplier = 1 + ((totalAliens - aliveCount) / totalAliens) * alienSpeedUpMultiplier;
     const currentSpeed = alienSpeed * speedMultiplier;
+    updateMarch(speedMultiplier);
 
     aliens.forEach(alien => {
         if (!alien.alive) return;
@@ -306,6 +450,7 @@ function updateAliens() {
             x: shooter.x + shooter.width / 2,
             y: shooter.y + shooter.height
         });
+        sounds.alienShot();
         alienShotTimer = randomShotDelay();
     }
 
@@ -335,6 +480,7 @@ function checkCollisions() {
                 bullet.y + bulletHeight > alien.y) {
 
                 alien.alive = false;
+                sounds.alienHit();
                 bulletsToRemove.add(bulletIndex);
                 gameState.score += alien.type * 10;
                 updateScore();
@@ -377,15 +523,16 @@ function checkCollisions() {
     }
 }
 
-// Shoot a bullet, unless the last shot was less than playerShotDelay ago
+// Shoot a bullet, unless the menu is showing or the last shot was less than playerShotDelay ago
 function shoot() {
-    if (playerShotTimer > 0) return;
+    if (!gameStarted || playerShotTimer > 0) return;
     playerShotTimer = playerShotDelay;
 
     bullets.push({
         x: player.x + player.width / 2 - bulletWidth / 2,
         y: player.y
     });
+    sounds.playerShot();
 }
 
 // Lose a life
@@ -396,6 +543,7 @@ function loseLife() {
     if (gameState.lives <= 0) {
         endGame();
     } else {
+        sounds.lifeLost();
         player.x = NATIVE_WIDTH / 2 - 10;
     }
 }
@@ -406,6 +554,7 @@ function nextLevel() {
     alienSpeed += difficultySettings[currentDifficulty].speedIncrement;
     updateLevel();
     createAliens();
+    sounds.levelCleared();
 }
 
 // Update UI
@@ -424,9 +573,16 @@ function updateLevel() {
     if (levelElement) levelElement.textContent = gameState.level.toString();
 }
 
-// End game
+function updateMuteLabel() {
+    const muteLabelElement = document.getElementById('muteLabel');
+    if (muteLabelElement) muteLabelElement.textContent = muted ? 'Unmute' : 'Mute';
+}
+
+// End game. Can be called more than once in a frame, but only the first call does anything
 function endGame() {
+    if (gameState.gameOver) return;
     gameState.gameOver = true;
+    sounds.gameOver();
     const finalScoreElement = document.getElementById('finalScore');
     const gameOverElement = document.getElementById('gameOver');
     if (finalScoreElement) finalScoreElement.textContent = gameState.score.toString();
@@ -436,6 +592,7 @@ function endGame() {
 // Start game with selected difficulty
 /** @param {'easy' | 'medium' | 'hard'} difficulty */
 function startGame(difficulty) {
+    initAudio();
     currentDifficulty = difficulty;
     gameStarted = true;
     alienSpeed = difficultySettings[difficulty].baseSpeed;
@@ -563,6 +720,8 @@ document.addEventListener('keydown', (e) => {
         if (!gameState.gameOver) {
             gameState.paused = !gameState.paused;
         }
+    } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
+        toggleMute();
     }
 });
 
@@ -573,6 +732,9 @@ document.addEventListener('keyup', (e) => {
         player.dx = 0;
     }
 });
+
+// Show the saved mute setting
+updateMuteLabel();
 
 // Start game loop (waits for difficulty selection)
 requestAnimationFrame(gameLoop);

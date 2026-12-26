@@ -29,6 +29,8 @@ All logic is in `game.js`, loaded as a classic script (not a module). `types.js`
 
 **Input.** Keyboard uses event handlers; the gamepad is polled every frame by `pollGamepad`. Both write `player.dx`, and the gamepad only zeroes it when no arrow key is held, so changes to movement need to account for both. Gamepad actions are edge-triggered through the `*Pressed` flags in `gamepadState`.
 
+**Sound.** Effects are generated with Web Audio (`playTone`, `playNoise`, the `sounds` table); there are no audio files. `startGame` calls `initAudio` because browsers need a user gesture first, and before that sounds do nothing. Everything is routed through `masterGain`, which is how mute works, so new sounds must connect to it too.
+
 ## License
 
 `LICENSE` permits non-commercial use only.
