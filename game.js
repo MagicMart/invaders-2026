@@ -666,6 +666,7 @@ function startGame(difficulty) {
     currentDifficulty = difficulty;
     gameStarted = true;
     alienSpeed = difficultySettings[difficulty].baseSpeed;
+    alienDirection = 1;
 
     gameState = {
         score: 0,
