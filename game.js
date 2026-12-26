@@ -92,6 +92,13 @@ let alienBullets = [];
 const alienBulletSpeed = 72; // pixels per second
 let alienShotTimer = 0; // Seconds until the wave's next shot, set by createAliens
 
+// Explosion particles
+/** @type {Particle[]} */
+let particles = [];
+const particlesPerExplosion = 24;
+const particleMaxSpeed = 60; // pixels per second
+const particleMaxLife = 0.5; // Seconds
+
 // Keyboard state
 /** @type {Record<string, boolean>} */
 const keys = {};
@@ -362,13 +369,22 @@ function drawPlayer() {
 }
 
 /**
+ * Get the color for an alien type
+ * @param {number} type
+ * @returns {string}
+ */
+function alienColor(type) {
+    return type === 3 ? '#f00' : type === 2 ? '#ff0' : '#0ff';
+}
+
+/**
  * Draw alien
  * @param {Alien} alien
  */
 function drawAlien(alien) {
     if (!alien.alive) return;
 
-    ctx.fillStyle = alien.type === 3 ? '#f00' : alien.type === 2 ? '#ff0' : '#0ff';
+    ctx.fillStyle = alienColor(alien.type);
 
     // Simple alien shape (scaled to 40% of original)
     ctx.fillRect(alien.x + 2, alien.y, 12, 8);
@@ -393,6 +409,46 @@ function drawBullet(bullet) {
 function drawAlienBullet(bullet) {
     ctx.fillStyle = '#f00';
     ctx.fillRect(bullet.x, bullet.y, bulletWidth, bulletHeight);
+}
+
+/**
+ * Draw explosion particle, shrinking from 4 pixels to 1 as its life runs out
+ * @param {Particle} particle
+ */
+function drawParticle(particle) {
+    const size = Math.ceil(particle.life / particleMaxLife * 4);
+    ctx.fillStyle = particle.color;
+    // Whole pixels keep the debris crisp
+    ctx.fillRect(Math.round(particle.x), Math.round(particle.y), size, size);
+}
+
+/**
+ * Burst an alien into particles flying out from its center
+ * @param {Alien} alien
+ */
+function explodeAlien(alien) {
+    for (let i = 0; i < particlesPerExplosion; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (0.3 + Math.random() * 0.7) * particleMaxSpeed;
+        particles.push({
+            x: alien.x + alien.width / 2,
+            y: alien.y + alien.height / 2,
+            dx: Math.cos(angle) * speed,
+            dy: Math.sin(angle) * speed,
+            life: (0.5 + Math.random() * 0.5) * particleMaxLife,
+            color: i % 3 === 0 ? '#fff' : alienColor(alien.type)
+        });
+    }
+}
+
+// Move explosion particles and remove expired ones
+function updateParticles() {
+    particles = particles.filter(particle => {
+        particle.x += particle.dx * deltaTime;
+        particle.y += particle.dy * deltaTime;
+        particle.life -= deltaTime;
+        return particle.life > 0;
+    });
 }
 
 // Update player position and shot cooldown
@@ -480,6 +536,7 @@ function checkCollisions() {
                 bullet.y + bulletHeight > alien.y) {
 
                 alien.alive = false;
+                explodeAlien(alien);
                 sounds.alienHit();
                 bulletsToRemove.add(bulletIndex);
                 gameState.score += alien.type * 10;
@@ -608,6 +665,7 @@ function startGame(difficulty) {
     player.x = NATIVE_WIDTH / 2 - 10;
     bullets = [];
     alienBullets = [];
+    particles = [];
     playerShotTimer = 0;
 
     // Reset timing
@@ -646,6 +704,7 @@ function draw() {
     drawPlayer();
 
     aliens.forEach(drawAlien);
+    particles.forEach(drawParticle);
     bullets.forEach(drawBullet);
     alienBullets.forEach(drawAlienBullet);
 
@@ -696,6 +755,7 @@ function gameLoop(currentTime) {
         updatePlayer();
         updateBullets();
         updateAliens();
+        updateParticles();
         checkCollisions();
     }
 

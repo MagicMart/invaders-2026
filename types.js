@@ -19,6 +19,17 @@
  */
 
 /**
+ * One piece of debris from a destroyed alien
+ * @typedef {Object} Particle
+ * @property {number} x
+ * @property {number} y
+ * @property {number} dx Pixels per second
+ * @property {number} dy Pixels per second
+ * @property {number} life Seconds until it disappears
+ * @property {string} color
+ */
+
+/**
  * @typedef {Object} Player
  * @property {number} x
  * @property {number} y
