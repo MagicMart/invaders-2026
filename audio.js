@@ -111,6 +111,9 @@ function playNoise(duration, volume) {
 const sounds = {
     playerShot: () => playTone('square', 880, 220, 0.15, 0.06),
     alienShot: () => playTone('sawtooth', 330, 110, 0.2, 0.04),
+    campingLock: () => {
+        [660, 880].forEach((freq, i) => playTone('square', freq, freq, 0.08, 0.06, i * 0.1));
+    },
     alienHit: () => {
         playNoise(0.15, 0.1);
         playTone('square', 300, 60, 0.15, 0.06);

@@ -27,6 +27,8 @@ Game logic is in `game.js` and sound is in `audio.js`. Both are classic scripts 
 
 **Difficulty and speed.** `difficultySettings` gives the base `alienSpeed` and the amount added per level. `updateAliens` also multiplies it up as aliens in the current wave die.
 
+**Camping.** Staying within `campingDistance` of one spot for `campingDelay` seconds makes some alien shots aim at the player's position when fired (`updateCamping`, `alienShoot`). They don't home in flight, because alien bullets are as fast as the player and would be nearly impossible to dodge.
+
 **Input.** Keyboard uses event handlers; the gamepad is polled every frame by `pollGamepad`. Both write `player.dx`, and the gamepad only zeroes it when no arrow key is held, so changes to movement need to account for both. Gamepad actions are edge-triggered through the `*Pressed` flags in `gamepadState`.
 
 **Sound.** Effects are generated with Web Audio in `audio.js` (`playTone`, `playNoise`, the `sounds` table); there are no audio files. `startGame` calls `initAudio` because browsers need a user gesture first, and before that sounds do nothing. Everything is routed through `masterGain`, which is how mute works, so new sounds must connect to it too. The alien march stays in `game.js` because it depends on `deltaTime` and the wave's speed.

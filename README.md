@@ -29,6 +29,7 @@ Gamepad buttons are named for an Xbox-style layout. If your gamepad isn't detect
 ## Rules
 
 - You have 3 lives and lose one each time you are hit.
+- If you stay in one place too long, a warning sounds and some alien shots are aimed at you. These are magenta. Move away to stop them.
 - The game also ends if the aliens get down to your ship.
 - Aliens speed up as you destroy them, and each new level starts faster.
 - Red aliens are worth 30 points, yellow 20 and cyan 10.

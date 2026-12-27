@@ -9,6 +9,15 @@
  */
 
 /**
+ * @typedef {Object} AlienBullet
+ * @property {number} x
+ * @property {number} y
+ * @property {number} dx Pixels per second, 0 unless aimed
+ * @property {number} dy Pixels per second
+ * @property {boolean} aimed True if it was fired at a camping player, sets the color
+ */
+
+/**
  * @typedef {Object} Alien
  * @property {number} x
  * @property {number} y
