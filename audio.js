@@ -59,7 +59,7 @@ function initAudio() {
  * Play a tone that slides between two pitches and fades out
  * @param {OscillatorType} type
  * @param {number} startFreq Hz
- * @param {number} endFreq Hz
+ * @param {number} endFreq Hz, above 0 because an exponential ramp can't reach 0
  * @param {number} duration Seconds
  * @param {number} volume 0 to 1
  * @param {number} [delay] Seconds to wait before it starts
