@@ -33,10 +33,11 @@ resizeCanvas();
 
 // Difficulty settings (speeds in pixels per second, shot delays in seconds)
 // Shot delays are the time between shots for the whole wave, not for each alien
+// campingDelay is how long the player can stay in one place before aliens aim at them, and then one in every aimedShotInterval shots is aimed
 const difficultySettings = {
-    easy: { baseSpeed: 7.2, speedIncrement: 4.8, minShotDelay: 1.2, maxShotDelay: 2.4 },
-    medium: { baseSpeed: 12, speedIncrement: 7.2, minShotDelay: 0.7, maxShotDelay: 1.5 },
-    hard: { baseSpeed: 19.2, speedIncrement: 9.6, minShotDelay: 0.4, maxShotDelay: 0.9 }
+    easy: { baseSpeed: 7.2, speedIncrement: 4.8, minShotDelay: 1.2, maxShotDelay: 2.4, campingDelay: 3, aimedShotInterval: 3 },
+    medium: { baseSpeed: 12, speedIncrement: 7.2, minShotDelay: 0.7, maxShotDelay: 1.5, campingDelay: 2, aimedShotInterval: 2 },
+    hard: { baseSpeed: 19.2, speedIncrement: 9.6, minShotDelay: 0.4, maxShotDelay: 0.9, campingDelay: 1.5, aimedShotInterval: 2 }
 };
 
 /** @type {'easy' | 'medium' | 'hard'} */
@@ -92,10 +93,17 @@ let alienDropDistance = 8; // Native pixels per drop
 const alienSpeedUpMultiplier = 3; // Added to a base multiplier of 1 as aliens are destroyed, so the last alien moves at almost 4x alienSpeed
 
 // Alien bullets
-/** @type {Bullet[]} */
+/** @type {AlienBullet[]} */
 let alienBullets = [];
 const alienBulletSpeed = 72; // pixels per second
 let alienShotTimer = 0; // Seconds until the wave's next shot, set by createAliens and after each shot
+
+// Camping: staying in one place for too long makes aliens aim some of their shots
+const campingDistance = 30; // Native pixels the player must move from campingX to stop camping
+const aimedShotMinHeight = 72; // Aliens closer than this above the player never aim, because there is too little time to dodge
+let campingX = player.x; // Where the player was when campingTimer started
+let campingTimer = 0; // Seconds spent within campingDistance of campingX
+let shotsUntilAimed = 0; // Straight shots left before the next aimed one
 
 // Explosion particles
 /** @type {Particle[]} */
@@ -229,9 +237,37 @@ function randomShotDelay() {
     return minShotDelay + Math.random() * (maxShotDelay - minShotDelay);
 }
 
-// Initialize aliens, the wave's shot timer and the march
+// Start timing the player's stay from their current position
+function resetCamping() {
+    campingX = player.x;
+    campingTimer = 0;
+    shotsUntilAimed = 0;
+}
+
+/**
+ * Check if the player has stayed in one place long enough for aliens to aim at them
+ * @returns {boolean}
+ */
+function isCamping() {
+    return campingTimer >= difficultySettings[currentDifficulty].campingDelay;
+}
+
+// Track how long the player has stayed in one place, and play a warning when aliens start aiming
+function updateCamping() {
+    if (Math.abs(player.x - campingX) >= campingDistance) {
+        resetCamping();
+        return;
+    }
+
+    const wasCamping = isCamping();
+    campingTimer += deltaTime;
+    if (!wasCamping && isCamping()) sounds.campingLock();
+}
+
+// Initialize aliens, the wave's shot timer, the march and camping. Uses the player's position, so set that first
 function createAliens() {
     aliens = [];
+    resetCamping();
     alienShotTimer = randomShotDelay();
     marchTimer = marchInterval;
     marchStep = 0;
@@ -306,10 +342,10 @@ function drawBullet(bullet) {
 
 /**
  * Draw alien bullet
- * @param {Bullet} bullet
+ * @param {AlienBullet} bullet
  */
 function drawAlienBullet(bullet) {
-    ctx.fillStyle = '#f00';
+    ctx.fillStyle = bullet.aimed ? '#f0f' : '#f00';
     ctx.fillRect(bullet.x, bullet.y, bulletWidth, bulletHeight);
 }
 
@@ -373,9 +409,40 @@ function updateBullets() {
     });
 
     alienBullets = alienBullets.filter(bullet => {
-        bullet.y += alienBulletSpeed * deltaTime;
+        bullet.x += bullet.dx * deltaTime;
+        bullet.y += bullet.dy * deltaTime;
         return bullet.y < canvas.height;
     });
+}
+
+/**
+ * Fire from an alien, straight down or, for some shots while the player is camping, at the player's current position
+ * @param {Alien} shooter
+ */
+function alienShoot(shooter) {
+    const x = shooter.x + shooter.width / 2;
+    const y = shooter.y + shooter.height;
+    let dx = 0;
+    let dy = alienBulletSpeed;
+    let aimed = false;
+
+    if (isCamping() && player.y - y >= aimedShotMinHeight) {
+        if (shotsUntilAimed > 0) {
+            shotsUntilAimed--;
+        } else {
+            // Line up the centers of the bullet and the player, at the same overall speed as a straight shot
+            const distanceX = player.x + player.width / 2 - (x + bulletWidth / 2);
+            const distanceY = player.y + player.height / 2 - (y + bulletHeight / 2);
+            const distance = Math.hypot(distanceX, distanceY);
+            dx = distanceX / distance * alienBulletSpeed;
+            dy = distanceY / distance * alienBulletSpeed;
+            aimed = true;
+            shotsUntilAimed = difficultySettings[currentDifficulty].aimedShotInterval - 1;
+        }
+    }
+
+    alienBullets.push({ x, y, dx, dy, aimed });
+    sounds.alienShot();
 }
 
 // Update aliens
@@ -403,12 +470,7 @@ function updateAliens() {
     // One random living alien shoots each time the wave's timer runs out
     alienShotTimer -= deltaTime;
     if (alienShotTimer <= 0) {
-        const shooter = aliveAliens[Math.floor(Math.random() * aliveCount)];
-        alienBullets.push({
-            x: shooter.x + shooter.width / 2,
-            y: shooter.y + shooter.height
-        });
-        sounds.alienShot();
+        alienShoot(aliveAliens[Math.floor(Math.random() * aliveCount)]);
         alienShotTimer = randomShotDelay();
     }
 
@@ -505,11 +567,12 @@ function loseLife() {
     }
 }
 
-// Count down the hit pause, then move the player back to the center unless the game is over
+// Count down the hit pause, then move the player back to the center and restart the camping timer unless the game is over
 function updateHitPause() {
     hitPauseTimer = Math.max(0, hitPauseTimer - deltaTime);
     if (hitPauseTimer === 0 && !gameState.gameOver) {
         player.x = NATIVE_WIDTH / 2 - 10;
+        resetCamping();
     }
 }
 
@@ -672,6 +735,7 @@ function gameLoop(currentTime) {
             updateHitPause();
         } else {
             updatePlayer();
+            updateCamping();
             updateBullets();
             updateAliens();
             updateParticles();
