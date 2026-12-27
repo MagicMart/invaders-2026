@@ -850,14 +850,19 @@ function setupTouchControls() {
 }
 setupTouchControls();
 
-// Pause when the page is hidden, such as when switching apps or tabs, and release every control because the release events can be missed
-document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
+// Pause when the player leaves the game, and release every control because the release events can be missed
+function pauseWhenAway() {
     movePointerId = null;
     touchFiring = false;
     setTouchDirection(0);
     if (gameStarted && !gameState.gameOver) setPaused(true);
+}
+
+// Switching tabs, or apps on a phone, hides the page. Switching windows on a desktop can leave it visible, so blur is needed too
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseWhenAway();
 });
+window.addEventListener('blur', pauseWhenAway);
 
 // Start game loop (waits for difficulty selection)
 requestAnimationFrame(gameLoop);
