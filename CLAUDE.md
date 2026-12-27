@@ -21,7 +21,7 @@ Game logic is in `game.js` and sound is in `audio.js`. Both are classic scripts 
 
 **Canvas and DOM split.** The playfield is drawn on a canvas with a fixed 320x240 native resolution, scaled in CSS (`resizeCanvas`) with smoothing disabled. The scale is a whole number from 2 up, and fractional below that so small screens aren't wasted. All positions and sizes in game code are in native pixels. Score, lives, level, the difficulty menu and the game-over panel are HTML elements, so state changes must be pushed to the DOM (`updateScore`, `updateLives`, `updateLevel`). Buttons call `startGame`, `restartGame`, `togglePause` and `toggleMute` through inline `onclick` attributes, so those functions must stay global.
 
-**Game flow.** One `requestAnimationFrame` loop runs from page load and never stops. `gameStarted`, `gameState.gameOver` and `gameState.paused` decide what each frame does. After the player is hit, `hitPauseTimer` also freezes play briefly while the screen flashes. `restartGame` only returns to the difficulty menu; the actual reset happens in `startGame`, so new per-game state must be reset there.
+**Game flow.** One `requestAnimationFrame` loop runs from page load and never stops. `gameStarted`, `gameState.gameOver` and `gameState.paused` decide what each frame does. After the player is hit, `hitPauseTimer` also freezes play briefly while the screen flashes. `restartGame` only returns to the difficulty menu; the actual reset happens in `startGame`, so new per-game state must be reset there. State that restarts with every wave belongs in `createAliens`, which both `startGame` and `nextLevel` call.
 
 **Timing.** Movement and timers are in pixels per second and seconds, multiplied by the global `deltaTime` (capped at `MAX_DELTA_TIME`). The alien drop on hitting an edge is a fixed step and is deliberately not scaled.
 
@@ -34,6 +34,10 @@ Game logic is in `game.js` and sound is in `audio.js`. Both are classic scripts 
 **Touch layout.** The touch buttons show only under `@media (pointer: coarse)` in `style.css`. They have fixed positions, and `body` padding reserves their space, which `resizeCanvas` subtracts. If a button changes size, change the padding too.
 
 **Sound.** Effects are generated with Web Audio in `audio.js` (`playTone`, `playNoise`, the `sounds` table); there are no audio files. `startGame` calls `initAudio` because browsers need a user gesture first, and before that sounds do nothing. Everything is routed through `masterGain`, which is how mute works, so new sounds must connect to it too. The alien march stays in `game.js` because it depends on `deltaTime` and the wave's speed.
+
+## Deployment
+
+Cloudflare serves the repository root as static files (`wrangler.jsonc`) and builds branches as previews. Every file is uploaded unless `.assetsignore` lists it, so add new files the game doesn't load there.
 
 ## SonarQube
 
