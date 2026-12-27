@@ -52,14 +52,17 @@ function initAudio() {
             samples[i] = Math.random() * 2 - 1;
         }
     }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx.state === 'suspended') {
+        // The game is playable without sound, and the next startGame tries again
+        audioCtx.resume().catch((error) => console.warn('Could not resume audio:', error));
+    }
 }
 
 /**
  * Play a tone that slides between two pitches and fades out
  * @param {OscillatorType} type
  * @param {number} startFreq Hz
- * @param {number} endFreq Hz
+ * @param {number} endFreq Hz, above 0 because an exponential ramp can't reach 0
  * @param {number} duration Seconds
  * @param {number} volume 0 to 1
  * @param {number} [delay] Seconds to wait before it starts

@@ -154,13 +154,11 @@ window.addEventListener('gamepaddisconnected', () => {
     gamepadState.connected = false;
 });
 
-// Poll gamepad input
-function pollGamepad() {
-    const gamepads = navigator.getGamepads();
-    const gamepad = gamepads[0];
-
-    if (!gamepad) return;
-
+/**
+ * Set the player's direction from the left stick or D-pad
+ * @param {Gamepad} gamepad
+ */
+function pollGamepadMovement(gamepad) {
     // Left stick X-axis (index 0) or D-pad
     const axisX = gamepad.axes[0];
     const dpadLeft = gamepad.buttons[14]?.pressed ?? false;
@@ -175,6 +173,16 @@ function pollGamepad() {
         // Only reset if keyboard isn't being used
         player.dx = 0;
     }
+}
+
+// Poll gamepad input
+function pollGamepad() {
+    const gamepads = navigator.getGamepads();
+    const gamepad = gamepads[0];
+
+    if (!gamepad) return;
+
+    pollGamepadMovement(gamepad);
 
     // A button (index 0) - Shoot
     const shootButton = gamepad.buttons[0]?.pressed ?? false;
@@ -228,6 +236,14 @@ function createAliens() {
     marchTimer = marchInterval;
     marchStep = 0;
     for (let row = 0; row < alienRows; row++) {
+        // Different point values
+        let type = 1;
+        if (row < 1) {
+            type = 3;
+        } else if (row < 3) {
+            type = 2;
+        }
+
         for (let col = 0; col < alienCols; col++) {
             aliens.push({
                 x: col * (alienWidth + alienPadding) + 20,
@@ -235,7 +251,7 @@ function createAliens() {
                 width: alienWidth,
                 height: alienHeight,
                 alive: true,
-                type: row < 1 ? 3 : row < 3 ? 2 : 1 // Different point values
+                type
             });
         }
     }
@@ -258,7 +274,9 @@ function drawPlayer() {
  * @returns {string}
  */
 function alienColor(type) {
-    return type === 3 ? '#f00' : type === 2 ? '#ff0' : '#0ff';
+    if (type === 3) return '#f00';
+    if (type === 2) return '#ff0';
+    return '#0ff';
 }
 
 /**
@@ -410,9 +428,7 @@ function checkCollisions() {
     for (let bulletIndex = 0; bulletIndex < bullets.length; bulletIndex++) {
         const bullet = bullets[bulletIndex];
 
-        for (let alienIndex = 0; alienIndex < aliens.length; alienIndex++) {
-            const alien = aliens[alienIndex];
-
+        for (const alien of aliens) {
             if (alien.alive &&
                 bullet.x < alien.x + alien.width &&
                 bullet.x + bulletWidth > alien.x &&

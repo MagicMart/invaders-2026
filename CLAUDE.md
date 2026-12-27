@@ -31,6 +31,10 @@ Game logic is in `game.js` and sound is in `audio.js`. Both are classic scripts 
 
 **Sound.** Effects are generated with Web Audio in `audio.js` (`playTone`, `playNoise`, the `sounds` table); there are no audio files. `startGame` calls `initAudio` because browsers need a user gesture first, and before that sounds do nothing. Everything is routed through `masterGain`, which is how mute works, so new sounds must connect to it too. The alien march stays in `game.js` because it depends on `deltaTime` and the wave's speed.
 
+## SonarQube
+
+The SonarQube extension reports in the VS Code Problems panel. After editing a `.js` file, check its diagnostics and fix any warnings the change introduced. An empty result can mean the file isn't open, not that it is clean. Fix the underlying problem rather than silencing the rule; if a rule doesn't suit this project, say so instead of working around it.
+
 ## License
 
 `LICENSE` permits non-commercial use only.
