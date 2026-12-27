@@ -49,16 +49,17 @@ const difficultySettings = {
 
 /** @type {'easy' | 'medium' | 'hard'} */
 let currentDifficulty = 'medium';
-let gameStarted = false;
+
+// What the game is doing. A hit pause isn't a phase, because hitPauseTimer can also be running while paused or after game over
+/** @type {GamePhase} */
+let phase = 'menu';
 
 // Game state
 /** @type {GameState} */
 let gameState = {
     score: 0,
     lives: 3,
-    level: 1,
-    paused: false,
-    gameOver: false
+    level: 1
 };
 
 // Player
@@ -207,9 +208,7 @@ function pollGamepad() {
     // A button (index 0) - Shoot
     const shootButton = gamepad.buttons[0]?.pressed ?? false;
     if (shootButton && !gamepadState.shootPressed) {
-        if (!gameState.paused && !gameState.gameOver) {
-            shoot();
-        }
+        shoot();
     }
     gamepadState.shootPressed = shootButton;
 
@@ -223,7 +222,7 @@ function pollGamepad() {
     // Select button (index 8) - Restart when game over
     const restartButton = gamepad.buttons[8]?.pressed ?? false;
     if (restartButton && !gamepadState.restartPressed) {
-        if (gameState.gameOver) {
+        if (phase === 'gameOver') {
             restartGame();
         }
     }
@@ -545,15 +544,15 @@ function checkCollisions() {
         }
     });
 
-    // Check if all aliens defeated
-    if (aliens.every(alien => !alien.alive)) {
+    // Check if all aliens defeated, unless the last life was lost in the same frame
+    if (phase === 'playing' && aliens.every(alien => !alien.alive)) {
         nextLevel();
     }
 }
 
-// Shoot a bullet, unless the menu is showing, play is frozen after a hit or the last shot was less than playerShotDelay ago
+// Shoot a bullet, unless the game isn't being played, play is frozen after a hit or the last shot was less than playerShotDelay ago
 function shoot() {
-    if (!gameStarted || hitPauseTimer > 0 || playerShotTimer > 0) return;
+    if (phase !== 'playing' || hitPauseTimer > 0 || playerShotTimer > 0) return;
     playerShotTimer = playerShotDelay;
 
     bullets.push({
@@ -579,27 +578,30 @@ function loseLife() {
 // Count down the hit pause, then move the player back to the center and restart the camping timer unless the game is over
 function updateHitPause() {
     hitPauseTimer = Math.max(0, hitPauseTimer - deltaTime);
-    if (hitPauseTimer === 0 && !gameState.gameOver) {
+    if (hitPauseTimer === 0 && phase !== 'gameOver') {
         player.x = NATIVE_WIDTH / 2 - 10;
         resetCamping();
     }
 }
 
 /**
- * Pause or resume, and show the matching label on the touch button
+ * Switch to the paused or playing phase, and show the matching label on the touch button
  * @param {boolean} paused
  */
 function setPaused(paused) {
-    gameState.paused = paused;
+    phase = paused ? 'paused' : 'playing';
     const touchPauseElement = document.getElementById('touchPause');
     if (touchPauseElement) touchPauseElement.textContent = paused ? 'Resume' : 'Pause';
 }
 
 // Pause or resume, if a game is being played
 function togglePause() {
-    if (!gameStarted || gameState.gameOver) return;
-    setPaused(!gameState.paused);
-    if (!gameState.paused) initAudio(); // The browser may have stopped audio while the page was hidden
+    if (phase === 'playing') {
+        setPaused(true);
+    } else if (phase === 'paused') {
+        setPaused(false);
+        initAudio(); // The browser may have stopped audio while the page was hidden
+    }
 }
 
 // Start the next level, with a new wave of faster aliens
@@ -629,8 +631,8 @@ function updateLevel() {
 
 // End game. Can be called more than once in a frame, but only the first call does anything
 function endGame() {
-    if (gameState.gameOver) return;
-    gameState.gameOver = true;
+    if (phase === 'gameOver') return;
+    phase = 'gameOver';
     sounds.gameOver();
     const finalScoreElement = document.getElementById('finalScore');
     const gameOverElement = document.getElementById('gameOver');
@@ -643,16 +645,13 @@ function endGame() {
 function startGame(difficulty) {
     initAudio();
     currentDifficulty = difficulty;
-    gameStarted = true;
     alienSpeed = difficultySettings[difficulty].baseSpeed;
     alienDirection = 1;
 
     gameState = {
         score: 0,
         lives: 3,
-        level: 1,
-        paused: false,
-        gameOver: false
+        level: 1
     };
 
     setPaused(false);
@@ -679,7 +678,7 @@ function startGame(difficulty) {
 
 // Restart game - show difficulty menu again
 function restartGame() {
-    gameStarted = false;
+    phase = 'menu';
 
     const gameOverElement = document.getElementById('gameOver');
     if (gameOverElement) gameOverElement.style.display = 'none';
@@ -710,7 +709,7 @@ function draw() {
         ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
-    if (gameState.paused) {
+    if (phase === 'paused') {
         ctx.fillStyle = '#0f0';
         ctx.font = '20px Courier New';
         ctx.textAlign = 'center';
@@ -730,13 +729,13 @@ function gameLoop(currentTime) {
     // Poll gamepad input every frame (even when game over for restart)
     pollGamepad();
 
-    if (!gameStarted) {
+    if (phase === 'menu') {
         // Waiting for difficulty selection
         requestAnimationFrame(gameLoop);
         return;
     }
 
-    if (gameState.gameOver) {
+    if (phase === 'gameOver') {
         // Let the flash from the final hit fade out
         if (hitPauseTimer > 0) {
             updateHitPause();
@@ -747,7 +746,7 @@ function gameLoop(currentTime) {
         return;
     }
 
-    if (!gameState.paused && deltaTime > 0) {
+    if (phase === 'playing' && deltaTime > 0) {
         if (hitPauseTimer > 0) {
             updateHitPause();
         } else {
@@ -775,9 +774,7 @@ document.addEventListener('keydown', (e) => {
         player.dx = player.speed;
     } else if (e.key === ' ') {
         e.preventDefault();
-        if (!gameState.paused && !gameState.gameOver) {
-            shoot();
-        }
+        shoot();
     } else if (e.key === 'p' || e.key === 'P') {
         togglePause();
     } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
@@ -837,7 +834,7 @@ function setupTouchControls() {
     fireButton.addEventListener('pointerdown', () => {
         touchFiring = true;
         // Shoot now, because a quick tap can end before the next frame
-        if (!gameState.paused && !gameState.gameOver) shoot();
+        shoot();
     });
     const stopFiring = () => {
         touchFiring = false;
@@ -855,7 +852,7 @@ function pauseWhenAway() {
     movePointerId = null;
     touchFiring = false;
     setTouchDirection(0);
-    if (gameStarted && !gameState.gameOver) setPaused(true);
+    if (phase === 'playing') setPaused(true);
 }
 
 // Switching tabs, or apps on a phone, hides the page. Switching windows on a desktop can leave it visible, so blur is needed too

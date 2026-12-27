@@ -49,10 +49,12 @@
  */
 
 /**
+ * @typedef {'menu' | 'playing' | 'paused' | 'gameOver'} GamePhase
+ */
+
+/**
  * @typedef {Object} GameState
  * @property {number} score
  * @property {number} lives
  * @property {number} level
- * @property {boolean} paused
- * @property {boolean} gameOver
  */
