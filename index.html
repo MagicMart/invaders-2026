@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Space Invaders</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -16,6 +16,12 @@
         <canvas id="gameCanvas"></canvas>
         <div id="instructions">
             Arrow Keys: Move | Space: Shoot | P: Pause | M: <span id="muteLabel">Mute</span>
+        </div>
+        <div id="touchControls">
+            <div id="touchMove"><span>&#9664;&#xFE0E;</span><span>&#9654;&#xFE0E;</span></div>
+            <button id="touchFire" type="button">FIRE</button>
+            <button id="touchPause" type="button" onclick="togglePause()">Pause</button>
+            <button id="touchMute" type="button" onclick="toggleMute()">Mute</button>
         </div>
         <div id="gameOver">
             <h2>GAME OVER</h2>
