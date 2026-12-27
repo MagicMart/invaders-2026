@@ -26,6 +26,7 @@ function resizeCanvas() {
 
     const scaleX = (window.innerWidth - paddingX - borderX) / NATIVE_WIDTH;
     const scaleY = (window.innerHeight - paddingY - surroundingsY) / NATIVE_HEIGHT;
+    // Never below half size, even if the page then has to scroll
     let scale = Math.max(0.5, Math.min(scaleX, scaleY));
     // Whole numbers keep pixels even, but below 2 rounding down would waste too much of a small screen
     scale = scale >= 2 ? Math.floor(scale) : Math.floor(scale * 100) / 100;
@@ -39,7 +40,7 @@ resizeCanvas();
 
 // Difficulty settings (speeds in pixels per second, shot delays in seconds)
 // Shot delays are the time between shots for the whole wave, not for each alien
-// campingDelay is how long the player can stay in one place before aliens aim at them, and then one in every aimedShotInterval shots is aimed
+// campingDelay is how long the player can stay in one place before aliens aim at them, and then one in every aimedShotInterval shots is aimed, not counting shots from aliens too close to aim (aimedShotMinHeight)
 const difficultySettings = {
     easy: { baseSpeed: 7.2, speedIncrement: 4.8, minShotDelay: 1.2, maxShotDelay: 2.4, campingDelay: 3, aimedShotInterval: 3 },
     medium: { baseSpeed: 12, speedIncrement: 7.2, minShotDelay: 0.7, maxShotDelay: 1.5, campingDelay: 2, aimedShotInterval: 2 },
@@ -118,7 +119,7 @@ const particlesPerExplosion = 24;
 const particleMaxSpeed = 60; // pixels per second
 const particleMaxLife = 0.5; // Seconds
 
-// Keyboard state
+// Keys being held. Touch steering also sets the arrow keys here
 /** @type {Record<string, boolean>} */
 const keys = {};
 
@@ -138,7 +139,7 @@ const gamepadState = {
 
 // Timing
 let lastFrameTime = 0; // Will be initialized on first frame
-let deltaTime = 0;
+let deltaTime = 0; // Seconds since the last frame, at most MAX_DELTA_TIME
 const MAX_DELTA_TIME = 0.1; // Cap at 100ms (10 FPS minimum)
 
 // Alien march
@@ -178,18 +179,18 @@ window.addEventListener('gamepaddisconnected', () => {
  * @param {Gamepad} gamepad
  */
 function pollGamepadMovement(gamepad) {
-    // Left stick X-axis (index 0) or D-pad
+    // Left stick X-axis (index 0), from -1 to 1, or D-pad left and right (indices 14 and 15)
     const axisX = gamepad.axes[0];
     const dpadLeft = gamepad.buttons[14]?.pressed ?? false;
     const dpadRight = gamepad.buttons[15]?.pressed ?? false;
 
-    // Movement: left stick or D-pad
+    // Stick positions within 0.3 of the center are ignored
     if (axisX < -0.3 || dpadLeft) {
         player.dx = -player.speed;
     } else if (axisX > 0.3 || dpadRight) {
         player.dx = player.speed;
     } else if (!keys['ArrowLeft'] && !keys['ArrowRight']) {
-        // Only reset if keyboard isn't being used
+        // Only reset if the keyboard or touch pad isn't steering
         player.dx = 0;
     }
 }
@@ -302,12 +303,11 @@ function createAliens() {
     }
 }
 
-// Draw player
+// Draw the player, as a green rectangle if the image is still loading or failed to load
 function drawPlayer() {
     if (playerImage.complete && playerImage.naturalWidth > 0) {
         ctx.drawImage(playerImage, player.x, player.y, player.width, player.height);
     } else {
-        // Fallback to rectangle if image is still loading or failed to load
         ctx.fillStyle = '#0f0';
         ctx.fillRect(player.x, player.y, player.width, player.height);
     }
@@ -325,7 +325,7 @@ function alienColor(type) {
 }
 
 /**
- * Draw alien
+ * Draw an alien in the color of its type, unless it has been destroyed
  * @param {Alien} alien
  */
 function drawAlien(alien) {
@@ -341,7 +341,7 @@ function drawAlien(alien) {
 }
 
 /**
- * Draw bullet
+ * Draw one of the player's bullets
  * @param {Bullet} bullet
  */
 function drawBullet(bullet) {
@@ -350,7 +350,7 @@ function drawBullet(bullet) {
 }
 
 /**
- * Draw alien bullet
+ * Draw an alien bullet, magenta if it was aimed at the player and red otherwise
  * @param {AlienBullet} bullet
  */
 function drawAlienBullet(bullet) {
@@ -410,7 +410,7 @@ function updatePlayer() {
     }
 }
 
-// Update bullets
+// Move all bullets, and remove the player's at the top of the screen and the aliens' at the bottom
 function updateBullets() {
     bullets = bullets.filter(bullet => {
         bullet.y -= bulletSpeed * deltaTime;
@@ -454,7 +454,7 @@ function alienShoot(shooter) {
     sounds.alienShot();
 }
 
-// Update aliens
+// Move the aliens, dropping and turning them around at the edges, and run the wave's march and shots
 function updateAliens() {
     let hitEdge = false;
 
@@ -491,7 +491,7 @@ function updateAliens() {
     }
 }
 
-// Check collisions
+// Handle bullet hits, end the game if the aliens reach the player and start the next level when they are all destroyed
 function checkCollisions() {
     // Player bullets vs aliens
     const bulletsToRemove = new Set();
@@ -602,7 +602,7 @@ function togglePause() {
     if (!gameState.paused) initAudio(); // The browser may have stopped audio while the page was hidden
 }
 
-// Next level
+// Start the next level, with a new wave of faster aliens
 function nextLevel() {
     gameState.level++;
     alienSpeed += difficultySettings[currentDifficulty].speedIncrement;
@@ -718,8 +718,8 @@ function draw() {
     }
 }
 
-// Game loop
 /**
+ * Run one frame and schedule the next. Never stops, so the gamepad also works after game over
  * @param {number} currentTime Milliseconds, from requestAnimationFrame
  */
 function gameLoop(currentTime) {
