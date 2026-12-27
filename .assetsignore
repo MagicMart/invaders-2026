@@ -1,0 +1,8 @@
+# Files in the repository that the game doesn't need, so they aren't uploaded to Cloudflare
+.*
+*.md
+LICENSE
+jsconfig.json
+node_modules
+types.js
+wrangler.jsonc
