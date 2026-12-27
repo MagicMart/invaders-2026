@@ -52,7 +52,10 @@ function initAudio() {
             samples[i] = Math.random() * 2 - 1;
         }
     }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx.state === 'suspended') {
+        // The game is playable without sound, and the next startGame tries again
+        audioCtx.resume().catch((error) => console.warn('Could not resume audio:', error));
+    }
 }
 
 /**
