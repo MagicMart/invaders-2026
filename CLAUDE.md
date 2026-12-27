@@ -35,6 +35,10 @@ Game logic is in `game.js` and sound is in `audio.js`. Both are classic scripts 
 
 The SonarQube extension reports in the VS Code Problems panel. After editing a `.js` file, check its diagnostics and fix any warnings the change introduced. An empty result can mean the file isn't open, not that it is clean. Fix the underlying problem rather than silencing the rule; if a rule doesn't suit this project, say so instead of working around it.
 
+## Git workflow
+
+Each change gets its own short-lived branch from an up-to-date `master`, merged through a pull request and then deleted. Work often starts on a local branch called `scratch` because the name isn't known yet. Never push `scratch`: when asked to push or open a pull request from it, first rename it with `git branch -m` to a few lowercase, hyphenated words describing its commits (such as `add-boss-alien`), and say what name was used.
+
 ## License
 
 `LICENSE` permits non-commercial use only.
