@@ -15,7 +15,18 @@
  * @property {number} width
  * @property {number} height
  * @property {boolean} alive
- * @property {number} type
+ * @property {number} type 1 to 3, sets the color and the points (type * 10)
+ */
+
+/**
+ * One piece of debris from a destroyed alien
+ * @typedef {Object} Particle
+ * @property {number} x
+ * @property {number} y
+ * @property {number} dx Pixels per second
+ * @property {number} dy Pixels per second
+ * @property {number} life Seconds until it disappears
+ * @property {string} color
  */
 
 /**
@@ -24,8 +35,8 @@
  * @property {number} y
  * @property {number} width
  * @property {number} height
- * @property {number} speed
- * @property {number} dx
+ * @property {number} speed Pixels per second
+ * @property {number} dx Pixels per second, negative when moving left
  */
 
 /**

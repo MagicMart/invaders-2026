@@ -64,6 +64,11 @@ const player = {
     dx: 0
 };
 
+// Freeze and screen flash when the player is hit
+const hitPauseDuration = 0.4; // Seconds
+const hitFlashOpacity = 0.7; // Opacity at the moment of the hit, fading to 0 over the pause
+let hitPauseTimer = 0; // Seconds until play resumes
+
 // Bullets
 /** @type {Bullet[]} */
 let bullets = [];
@@ -83,14 +88,21 @@ const alienHeight = 12;
 const alienPadding = 4;
 let alienSpeed = 12; // pixels per second
 let alienDirection = 1;
-let alienDropDistance = 8;
+let alienDropDistance = 8; // Native pixels per drop
 const alienSpeedUpMultiplier = 3; // Added to a base multiplier of 1 as aliens are destroyed, so the last alien moves at almost 4x alienSpeed
 
 // Alien bullets
 /** @type {Bullet[]} */
 let alienBullets = [];
 const alienBulletSpeed = 72; // pixels per second
-let alienShotTimer = 0; // Seconds until the wave's next shot, set by createAliens
+let alienShotTimer = 0; // Seconds until the wave's next shot, set by createAliens and after each shot
+
+// Explosion particles
+/** @type {Particle[]} */
+let particles = [];
+const particlesPerExplosion = 24;
+const particleMaxSpeed = 60; // pixels per second
+const particleMaxLife = 0.5; // Seconds
 
 // Keyboard state
 /** @type {Record<string, boolean>} */
@@ -109,6 +121,26 @@ const gamepadState = {
 let lastFrameTime = 0; // Will be initialized on first frame
 let deltaTime = 0;
 const MAX_DELTA_TIME = 0.1; // Cap at 100ms (10 FPS minimum)
+
+// Alien march
+const marchNotes = [98, 87, 78, 73]; // Hz
+const marchInterval = 0.8; // Seconds between notes with a full wave, shortened as aliens are destroyed
+let marchTimer = 0; // Seconds until the next note, set by createAliens and after each note
+let marchStep = 0; // Index of the next note in marchNotes
+
+/**
+ * Play the next march note when its timer runs out
+ * @param {number} speedMultiplier How much faster the aliens are moving than with a full wave
+ */
+function updateMarch(speedMultiplier) {
+    marchTimer -= deltaTime;
+    if (marchTimer > 0) return;
+
+    const freq = marchNotes[marchStep];
+    playTone('square', freq, freq * 0.8, 0.12, 0.1);
+    marchStep = (marchStep + 1) % marchNotes.length;
+    marchTimer = marchInterval / speedMultiplier;
+}
 
 // Gamepad event listeners
 window.addEventListener('gamepadconnected', (e) => {
@@ -189,10 +221,12 @@ function randomShotDelay() {
     return minShotDelay + Math.random() * (maxShotDelay - minShotDelay);
 }
 
-// Initialize aliens and the wave's shot timer
+// Initialize aliens, the wave's shot timer and the march
 function createAliens() {
     aliens = [];
     alienShotTimer = randomShotDelay();
+    marchTimer = marchInterval;
+    marchStep = 0;
     for (let row = 0; row < alienRows; row++) {
         for (let col = 0; col < alienCols; col++) {
             aliens.push({
@@ -219,15 +253,24 @@ function drawPlayer() {
 }
 
 /**
+ * Get the color for an alien type
+ * @param {number} type
+ * @returns {string}
+ */
+function alienColor(type) {
+    return type === 3 ? '#f00' : type === 2 ? '#ff0' : '#0ff';
+}
+
+/**
  * Draw alien
  * @param {Alien} alien
  */
 function drawAlien(alien) {
     if (!alien.alive) return;
 
-    ctx.fillStyle = alien.type === 3 ? '#f00' : alien.type === 2 ? '#ff0' : '#0ff';
+    ctx.fillStyle = alienColor(alien.type);
 
-    // Simple alien shape (scaled to 40% of original)
+    // Simple alien shape
     ctx.fillRect(alien.x + 2, alien.y, 12, 8);
     ctx.fillRect(alien.x, alien.y + 4, 16, 6);
     ctx.fillRect(alien.x + 4, alien.y + 10, 2, 2);
@@ -250,6 +293,46 @@ function drawBullet(bullet) {
 function drawAlienBullet(bullet) {
     ctx.fillStyle = '#f00';
     ctx.fillRect(bullet.x, bullet.y, bulletWidth, bulletHeight);
+}
+
+/**
+ * Draw explosion particle, shrinking to 1 pixel as its life runs out
+ * @param {Particle} particle
+ */
+function drawParticle(particle) {
+    const size = Math.ceil(particle.life / particleMaxLife * 4);
+    ctx.fillStyle = particle.color;
+    // Whole pixels keep the debris crisp
+    ctx.fillRect(Math.round(particle.x), Math.round(particle.y), size, size);
+}
+
+/**
+ * Burst an alien into particles flying out from its center
+ * @param {Alien} alien
+ */
+function explodeAlien(alien) {
+    for (let i = 0; i < particlesPerExplosion; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (0.3 + Math.random() * 0.7) * particleMaxSpeed;
+        particles.push({
+            x: alien.x + alien.width / 2,
+            y: alien.y + alien.height / 2,
+            dx: Math.cos(angle) * speed,
+            dy: Math.sin(angle) * speed,
+            life: (0.5 + Math.random() * 0.5) * particleMaxLife,
+            color: i % 3 === 0 ? '#fff' : alienColor(alien.type)
+        });
+    }
+}
+
+// Move explosion particles and remove expired ones
+function updateParticles() {
+    particles = particles.filter(particle => {
+        particle.x += particle.dx * deltaTime;
+        particle.y += particle.dy * deltaTime;
+        particle.life -= deltaTime;
+        return particle.life > 0;
+    });
 }
 
 // Update player position and shot cooldown
@@ -287,6 +370,7 @@ function updateAliens() {
     const totalAliens = alienRows * alienCols;
     const speedMultiplier = 1 + ((totalAliens - aliveCount) / totalAliens) * alienSpeedUpMultiplier;
     const currentSpeed = alienSpeed * speedMultiplier;
+    updateMarch(speedMultiplier);
 
     aliens.forEach(alien => {
         if (!alien.alive) return;
@@ -306,6 +390,7 @@ function updateAliens() {
             x: shooter.x + shooter.width / 2,
             y: shooter.y + shooter.height
         });
+        sounds.alienShot();
         alienShotTimer = randomShotDelay();
     }
 
@@ -335,6 +420,8 @@ function checkCollisions() {
                 bullet.y + bulletHeight > alien.y) {
 
                 alien.alive = false;
+                explodeAlien(alien);
+                sounds.alienHit();
                 bulletsToRemove.add(bulletIndex);
                 gameState.score += alien.type * 10;
                 updateScore();
@@ -377,25 +464,35 @@ function checkCollisions() {
     }
 }
 
-// Shoot a bullet, unless the last shot was less than playerShotDelay ago
+// Shoot a bullet, unless the menu is showing, play is frozen after a hit or the last shot was less than playerShotDelay ago
 function shoot() {
-    if (playerShotTimer > 0) return;
+    if (!gameStarted || hitPauseTimer > 0 || playerShotTimer > 0) return;
     playerShotTimer = playerShotDelay;
 
     bullets.push({
         x: player.x + player.width / 2 - bulletWidth / 2,
         y: player.y
     });
+    sounds.playerShot();
 }
 
-// Lose a life
+// Lose a life and start the hit pause and flash
 function loseLife() {
     gameState.lives--;
+    hitPauseTimer = hitPauseDuration;
     updateLives();
 
     if (gameState.lives <= 0) {
         endGame();
     } else {
+        sounds.lifeLost();
+    }
+}
+
+// Count down the hit pause, then move the player back to the center unless the game is over
+function updateHitPause() {
+    hitPauseTimer = Math.max(0, hitPauseTimer - deltaTime);
+    if (hitPauseTimer === 0 && !gameState.gameOver) {
         player.x = NATIVE_WIDTH / 2 - 10;
     }
 }
@@ -406,6 +503,7 @@ function nextLevel() {
     alienSpeed += difficultySettings[currentDifficulty].speedIncrement;
     updateLevel();
     createAliens();
+    sounds.levelCleared();
 }
 
 // Update UI
@@ -424,9 +522,11 @@ function updateLevel() {
     if (levelElement) levelElement.textContent = gameState.level.toString();
 }
 
-// End game
+// End game. Can be called more than once in a frame, but only the first call does anything
 function endGame() {
+    if (gameState.gameOver) return;
     gameState.gameOver = true;
+    sounds.gameOver();
     const finalScoreElement = document.getElementById('finalScore');
     const gameOverElement = document.getElementById('gameOver');
     if (finalScoreElement) finalScoreElement.textContent = gameState.score.toString();
@@ -436,9 +536,11 @@ function endGame() {
 // Start game with selected difficulty
 /** @param {'easy' | 'medium' | 'hard'} difficulty */
 function startGame(difficulty) {
+    initAudio();
     currentDifficulty = difficulty;
     gameStarted = true;
     alienSpeed = difficultySettings[difficulty].baseSpeed;
+    alienDirection = 1;
 
     gameState = {
         score: 0,
@@ -451,7 +553,9 @@ function startGame(difficulty) {
     player.x = NATIVE_WIDTH / 2 - 10;
     bullets = [];
     alienBullets = [];
+    particles = [];
     playerShotTimer = 0;
+    hitPauseTimer = 0;
 
     // Reset timing
     lastFrameTime = 0;
@@ -489,8 +593,15 @@ function draw() {
     drawPlayer();
 
     aliens.forEach(drawAlien);
+    particles.forEach(drawParticle);
     bullets.forEach(drawBullet);
     alienBullets.forEach(drawAlienBullet);
+
+    if (hitPauseTimer > 0) {
+        const opacity = hitFlashOpacity * hitPauseTimer / hitPauseDuration;
+        ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
 
     if (gameState.paused) {
         ctx.fillStyle = '#0f0';
@@ -502,7 +613,7 @@ function draw() {
 
 // Game loop
 /**
- * @param {number} currentTime
+ * @param {number} currentTime Milliseconds, from requestAnimationFrame
  */
 function gameLoop(currentTime) {
     // Calculate delta time
@@ -530,16 +641,26 @@ function gameLoop(currentTime) {
     }
 
     if (gameState.gameOver) {
+        // Let the flash from the final hit fade out
+        if (hitPauseTimer > 0) {
+            updateHitPause();
+            draw();
+        }
         // Keep polling for restart input
         requestAnimationFrame(gameLoop);
         return;
     }
 
     if (!gameState.paused && deltaTime > 0) {
-        updatePlayer();
-        updateBullets();
-        updateAliens();
-        checkCollisions();
+        if (hitPauseTimer > 0) {
+            updateHitPause();
+        } else {
+            updatePlayer();
+            updateBullets();
+            updateAliens();
+            updateParticles();
+            checkCollisions();
+        }
     }
 
     draw();
@@ -563,6 +684,8 @@ document.addEventListener('keydown', (e) => {
         if (!gameState.gameOver) {
             gameState.paused = !gameState.paused;
         }
+    } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
+        toggleMute();
     }
 });
 

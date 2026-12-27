@@ -21,6 +21,7 @@ Choose Easy, Medium or Hard with the mouse to start.
 | Move | Left / Right arrows | Left stick or D-pad |
 | Shoot | Space | A |
 | Pause | P | Start |
+| Mute / unmute | M | |
 | Return to the menu after game over | Click Play Again | Select |
 
 Gamepad buttons are named for an Xbox-style layout. If your gamepad isn't detected, press any button on it.
