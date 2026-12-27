@@ -723,20 +723,9 @@ function draw() {
  * @param {number} currentTime Milliseconds, from requestAnimationFrame
  */
 function gameLoop(currentTime) {
-    // Calculate delta time
-    if (lastFrameTime === 0) {
-        // First frame - don't update physics
-        lastFrameTime = currentTime;
-        deltaTime = 0;
-    } else {
-        deltaTime = (currentTime - lastFrameTime) / 1000; // Convert to seconds
-        lastFrameTime = currentTime;
-
-        // Clamp delta time to prevent huge jumps
-        if (deltaTime > MAX_DELTA_TIME) {
-            deltaTime = MAX_DELTA_TIME;
-        }
-    }
+    // Seconds since the last frame, capped to prevent huge jumps. 0 on the first frame, so nothing moves
+    deltaTime = lastFrameTime === 0 ? 0 : Math.min((currentTime - lastFrameTime) / 1000, MAX_DELTA_TIME);
+    lastFrameTime = currentTime;
 
     // Poll gamepad input every frame (even when game over for restart)
     pollGamepad();
