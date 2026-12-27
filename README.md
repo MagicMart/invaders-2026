@@ -14,15 +14,17 @@ python -m http.server
 
 ## Controls
 
-Choose Easy, Medium or Hard with the mouse to start.
+Choose Easy, Medium or Hard with the mouse or a tap to start.
 
-| Action | Keyboard | Gamepad |
-|---|---|---|
-| Move | Left / Right arrows | Left stick or D-pad |
-| Shoot | Space | A |
-| Pause | P | Start |
-| Mute / unmute | M | |
-| Return to the menu after game over | Click Play Again | Select |
+| Action | Keyboard | Gamepad | Touch |
+|---|---|---|---|
+| Move | Left / Right arrows | Left stick or D-pad | Arrow pad, sliding to change direction |
+| Shoot | Space | A | Fire, held to keep shooting |
+| Pause | P | Start | Pause |
+| Mute / unmute | M | | Mute |
+| Return to the menu after game over | Click Play Again | Select | Tap Play Again |
+
+The game also pauses when you switch to another tab or app.
 
 Gamepad buttons are named for an Xbox-style layout. If your gamepad isn't detected, press any button on it.
 

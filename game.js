@@ -7,25 +7,31 @@ const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
 const NATIVE_WIDTH = 320;
 const NATIVE_HEIGHT = 240;
 
+// Set once, because setting the size clears the canvas and resets the context
+canvas.width = NATIVE_WIDTH;
+canvas.height = NATIVE_HEIGHT;
+
 // Disable smoothing for crisp pixels
 ctx.imageSmoothingEnabled = false;
 
+// Fit the canvas into the space left by the body padding and the elements around it, by changing only its CSS size
 function resizeCanvas() {
-    // Calculate integer scale factor
-    const scaleX = Math.floor(window.innerWidth / NATIVE_WIDTH);
-    const scaleY = Math.floor(window.innerHeight / NATIVE_HEIGHT);
-    const scale = Math.max(1, Math.min(scaleX, scaleY));
+    const container = /** @type {HTMLElement} */ (document.getElementById('gameContainer'));
+    const bodyStyle = getComputedStyle(document.body);
+    const paddingX = Number.parseFloat(bodyStyle.paddingLeft) + Number.parseFloat(bodyStyle.paddingRight);
+    const paddingY = Number.parseFloat(bodyStyle.paddingTop) + Number.parseFloat(bodyStyle.paddingBottom);
+    const borderX = canvas.offsetWidth - canvas.clientWidth;
+    // Score bar, instructions, margins and border. Measured in fractions, because offsetHeight rounds and could make the page scroll
+    const surroundingsY = container.getBoundingClientRect().height - canvas.getBoundingClientRect().height + borderX;
 
-    // Set display size (CSS)
+    const scaleX = (window.innerWidth - paddingX - borderX) / NATIVE_WIDTH;
+    const scaleY = (window.innerHeight - paddingY - surroundingsY) / NATIVE_HEIGHT;
+    let scale = Math.max(0.5, Math.min(scaleX, scaleY));
+    // Whole numbers keep pixels even, but below 2 rounding down would waste too much of a small screen
+    scale = scale >= 2 ? Math.floor(scale) : Math.floor(scale * 100) / 100;
+
     canvas.style.width = (NATIVE_WIDTH * scale) + 'px';
     canvas.style.height = (NATIVE_HEIGHT * scale) + 'px';
-
-    // Set actual canvas resolution
-    canvas.width = NATIVE_WIDTH;
-    canvas.height = NATIVE_HEIGHT;
-
-    // Re-apply context settings after resize
-    ctx.imageSmoothingEnabled = false;
 }
 
 window.addEventListener('resize', resizeCanvas);
@@ -116,6 +122,11 @@ const particleMaxLife = 0.5; // Seconds
 /** @type {Record<string, boolean>} */
 const keys = {};
 
+// Touch state
+/** @type {number | null} */
+let movePointerId = null; // The touch steering the player, or null if there is none
+let touchFiring = false; // True while the fire button is held
+
 // Gamepad state
 /** @type {{connected: boolean, shootPressed: boolean, pausePressed: boolean, restartPressed: boolean}} */
 const gamepadState = {
@@ -204,9 +215,7 @@ function pollGamepad() {
     // Start button (index 9) - Pause
     const pauseButton = gamepad.buttons[9]?.pressed ?? false;
     if (pauseButton && !gamepadState.pausePressed) {
-        if (!gameState.gameOver) {
-            gameState.paused = !gameState.paused;
-        }
+        togglePause();
     }
     gamepadState.pausePressed = pauseButton;
 
@@ -576,6 +585,23 @@ function updateHitPause() {
     }
 }
 
+/**
+ * Pause or resume, and show the matching label on the touch button
+ * @param {boolean} paused
+ */
+function setPaused(paused) {
+    gameState.paused = paused;
+    const touchPauseElement = document.getElementById('touchPause');
+    if (touchPauseElement) touchPauseElement.textContent = paused ? 'Resume' : 'Pause';
+}
+
+// Pause or resume, if a game is being played
+function togglePause() {
+    if (!gameStarted || gameState.gameOver) return;
+    setPaused(!gameState.paused);
+    if (!gameState.paused) initAudio(); // The browser may have stopped audio while the page was hidden
+}
+
 // Next level
 function nextLevel() {
     gameState.level++;
@@ -628,6 +654,8 @@ function startGame(difficulty) {
         paused: false,
         gameOver: false
     };
+
+    setPaused(false);
 
     player.x = NATIVE_WIDTH / 2 - 10;
     bullets = [];
@@ -734,6 +762,7 @@ function gameLoop(currentTime) {
         if (hitPauseTimer > 0) {
             updateHitPause();
         } else {
+            if (touchFiring) shoot();
             updatePlayer();
             updateCamping();
             updateBullets();
@@ -761,9 +790,7 @@ document.addEventListener('keydown', (e) => {
             shoot();
         }
     } else if (e.key === 'p' || e.key === 'P') {
-        if (!gameState.gameOver) {
-            gameState.paused = !gameState.paused;
-        }
+        togglePause();
     } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
         toggleMute();
     }
@@ -775,6 +802,72 @@ document.addEventListener('keyup', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         player.dx = 0;
     }
+});
+
+/**
+ * Steer the player from the touch pad, through the arrow key state so that pollGamepad doesn't stop the movement
+ * @param {number} direction -1 for left, 1 for right, 0 to stop
+ */
+function setTouchDirection(direction) {
+    keys['ArrowLeft'] = direction < 0;
+    keys['ArrowRight'] = direction > 0;
+    player.dx = direction * player.speed;
+
+    const [left, right] = document.querySelectorAll('#touchMove span');
+    left?.classList.toggle('pressed', direction < 0);
+    right?.classList.toggle('pressed', direction > 0);
+}
+
+// Touch controls. The move pad is one element, so a thumb can slide between left and right without lifting
+function setupTouchControls() {
+    const movePad = document.getElementById('touchMove');
+    const fireButton = document.getElementById('touchFire');
+    if (!movePad || !fireButton) return;
+
+    /** @param {PointerEvent} e */
+    const steer = (e) => {
+        const rect = movePad.getBoundingClientRect();
+        setTouchDirection(e.clientX < rect.left + rect.width / 2 ? -1 : 1);
+    };
+    movePad.addEventListener('pointerdown', (e) => {
+        movePointerId = e.pointerId; // The newest touch takes over
+        steer(e);
+    });
+    movePad.addEventListener('pointermove', (e) => {
+        if (e.pointerId === movePointerId) steer(e);
+    });
+    /** @param {PointerEvent} e */
+    const stopMoving = (e) => {
+        if (e.pointerId !== movePointerId) return;
+        movePointerId = null;
+        setTouchDirection(0);
+    };
+    movePad.addEventListener('pointerup', stopMoving);
+    movePad.addEventListener('pointercancel', stopMoving);
+
+    fireButton.addEventListener('pointerdown', () => {
+        touchFiring = true;
+        // Shoot now, because a quick tap can end before the next frame
+        if (!gameState.paused && !gameState.gameOver) shoot();
+    });
+    const stopFiring = () => {
+        touchFiring = false;
+    };
+    fireButton.addEventListener('pointerup', stopFiring);
+    fireButton.addEventListener('pointercancel', stopFiring);
+
+    // A long press would otherwise open a menu on some phones
+    document.getElementById('touchControls')?.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+setupTouchControls();
+
+// Pause when the page is hidden, such as when switching apps or tabs, and release every control because the release events can be missed
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    movePointerId = null;
+    touchFiring = false;
+    setTouchDirection(0);
+    if (gameStarted && !gameState.gameOver) setPaused(true);
 });
 
 // Start game loop (waits for difficulty selection)

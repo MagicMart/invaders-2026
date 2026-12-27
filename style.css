@@ -10,6 +10,7 @@ body {
     justify-content: center;
     align-items: center;
     min-height: 100vh;
+    min-height: 100dvh; /* Excludes the browser's toolbars on phones */
     font-family: 'Courier New', monospace;
     color: #0f0;
 }
@@ -23,6 +24,8 @@ canvas {
     background: #000;
     display: block;
     margin: 20px auto;
+    box-sizing: content-box; /* Keeps the border out of the size set by resizeCanvas */
+    image-rendering: pixelated;
 }
 
 #info {
@@ -101,4 +104,145 @@ button:hover {
     display: block;
     width: 200px;
     margin: 10px auto;
+}
+
+#touchControls {
+    display: none;
+}
+
+/* Small screens: shrink the panels to fit */
+@media (max-width: 600px), (max-height: 600px) {
+    #gameOver,
+    #difficultyMenu {
+        padding: 15px;
+    }
+
+    #gameOver h2,
+    #difficultyMenu h2 {
+        font-size: 28px;
+        margin-bottom: 10px;
+        white-space: nowrap;
+    }
+
+    #gameOver p,
+    #difficultyMenu p {
+        font-size: 18px;
+        margin-bottom: 10px;
+    }
+}
+
+/* Touch screens: show the buttons. Body padding keeps the playfield clear of them, and resizeCanvas fits the canvas inside it */
+@media (pointer: coarse) {
+    body {
+        align-items: flex-start;
+        padding: calc(8px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(190px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+        overscroll-behavior: none;
+        touch-action: manipulation; /* No double-tap zoom */
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    canvas {
+        margin: 8px auto;
+    }
+
+    #info {
+        gap: 12px;
+        margin-bottom: 0;
+        padding: 0 4px;
+        font-size: 16px;
+        white-space: nowrap;
+    }
+
+    #instructions {
+        display: none;
+    }
+
+    #touchControls {
+        display: block;
+    }
+
+    #touchMove,
+    #touchControls button {
+        position: fixed;
+        margin: 0;
+        border: 2px solid #0f0;
+        background: #020;
+        color: #0f0;
+    }
+
+    #touchMove {
+        left: calc(12px + env(safe-area-inset-left));
+        bottom: calc(24px + env(safe-area-inset-bottom));
+        display: flex;
+        width: 160px;
+        height: 88px;
+        border-radius: 12px;
+        font-size: 32px;
+        touch-action: none;
+    }
+
+    #touchMove span {
+        flex: 1;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
+
+    #touchMove span + span {
+        border-left: 2px solid #0f0;
+    }
+
+    #touchControls #touchFire {
+        right: calc(12px + env(safe-area-inset-right));
+        bottom: calc(20px + env(safe-area-inset-bottom));
+        width: 96px;
+        height: 96px;
+        padding: 0;
+        border-radius: 50%;
+        touch-action: none;
+    }
+
+    #touchControls #touchPause,
+    #touchControls #touchMute {
+        bottom: calc(132px + env(safe-area-inset-bottom));
+        width: 88px;
+        height: 44px;
+        padding: 0;
+        font-size: 16px;
+    }
+
+    #touchControls #touchPause {
+        left: calc(12px + env(safe-area-inset-left));
+    }
+
+    #touchControls #touchMute {
+        right: calc(12px + env(safe-area-inset-right));
+    }
+
+    #touchMove span.pressed,
+    #touchControls button:active {
+        background: #0a0;
+        color: #000;
+    }
+}
+
+/* Touch screens held sideways: buttons go on either side of the playfield */
+@media (pointer: coarse) and (orientation: landscape) {
+    body {
+        align-items: center;
+        padding: env(safe-area-inset-top) calc(164px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(164px + env(safe-area-inset-left));
+    }
+
+    #touchMove {
+        width: 140px;
+    }
+
+    #touchControls #touchPause,
+    #touchControls #touchMute {
+        top: calc(12px + env(safe-area-inset-top));
+        bottom: auto;
+    }
 }

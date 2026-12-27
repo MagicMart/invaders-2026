@@ -33,11 +33,14 @@ function toggleMute() {
 }
 
 function updateMuteLabel() {
+    const label = muted ? 'Unmute' : 'Mute';
     const muteLabelElement = document.getElementById('muteLabel');
-    if (muteLabelElement) muteLabelElement.textContent = muted ? 'Unmute' : 'Mute';
+    const touchMuteElement = document.getElementById('touchMute');
+    if (muteLabelElement) muteLabelElement.textContent = label;
+    if (touchMuteElement) touchMuteElement.textContent = label;
 }
 
-// Set up audio on the first call, and resume it if the browser has suspended it
+// Set up audio on the first call, and resume it if the browser has stopped it, such as during a phone call
 function initAudio() {
     if (!audioCtx) {
         audioCtx = new AudioContext();
@@ -52,8 +55,8 @@ function initAudio() {
             samples[i] = Math.random() * 2 - 1;
         }
     }
-    if (audioCtx.state === 'suspended') {
-        // The game is playable without sound, and the next startGame tries again
+    if (audioCtx.state !== 'running') {
+        // The game is playable without sound, and the next startGame or unpause tries again
         audioCtx.resume().catch((error) => console.warn('Could not resume audio:', error));
     }
 }
