@@ -880,7 +880,7 @@ document.addEventListener('keydown', (e) => {
     } else if (e.key === ' ') {
         e.preventDefault();
         shoot();
-    } else if (e.key === 'p' || e.key === 'P') {
+    } else if ((e.key === 'p' || e.key === 'P') && !e.repeat) {
         togglePause();
     } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
         toggleMute();
