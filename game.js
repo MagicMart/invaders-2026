@@ -63,11 +63,13 @@ let gameState = {
 };
 
 // Player
+const playerWidth = 20;
+const playerStartX = (NATIVE_WIDTH - playerWidth) / 2; // Centered
 /** @type {Player} */
 const player = {
-    x: NATIVE_WIDTH / 2 - 10,
+    x: playerStartX,
     y: NATIVE_HEIGHT - 24,
-    width: 20,
+    width: playerWidth,
     height: 12,
     speed: 72, // pixels per second
     dx: 0
@@ -97,7 +99,7 @@ const alienHeight = 12;
 const alienPadding = 4;
 let alienSpeed = 12; // pixels per second
 let alienDirection = 1;
-let alienDropDistance = 8; // Native pixels per drop
+const alienDropDistance = 8; // Native pixels per drop
 const alienSpeedUpMultiplier = 3; // Added to a base multiplier of 1 as aliens are destroyed, so the last alien moves at almost 4x alienSpeed
 
 // Alien sprites: two poses for each alien type, swapped on every march note. Each # is one native pixel, in a grid of alienWidth by alienHeight
@@ -229,9 +231,8 @@ let movePointerId = null; // The touch steering the player, or null if there is 
 let touchFiring = false; // True while the fire button is held
 
 // Gamepad state
-/** @type {{connected: boolean, shootPressed: boolean, pausePressed: boolean, restartPressed: boolean}} */
+/** @type {{shootPressed: boolean, pausePressed: boolean, restartPressed: boolean}} */
 const gamepadState = {
-    connected: false,
     shootPressed: false,
     pausePressed: false,
     restartPressed: false
@@ -267,12 +268,10 @@ function updateMarch(speedMultiplier) {
 window.addEventListener('gamepadconnected', (e) => {
     const event = /** @type {GamepadEvent} */ (e);
     console.log('Gamepad connected:', event.gamepad.id);
-    gamepadState.connected = true;
 });
 
 window.addEventListener('gamepaddisconnected', () => {
     console.log('Gamepad disconnected');
-    gamepadState.connected = false;
 });
 
 /**
@@ -296,6 +295,20 @@ function pollGamepadMovement(gamepad) {
     }
 }
 
+/**
+ * Check if a gamepad button went down since the last poll, and remember its state for the next one
+ * @param {Gamepad} gamepad
+ * @param {number} index
+ * @param {'shootPressed' | 'pausePressed' | 'restartPressed'} flag Where the button's state is kept in gamepadState
+ * @returns {boolean}
+ */
+function wasJustPressed(gamepad, index, flag) {
+    const pressed = gamepad.buttons[index]?.pressed ?? false;
+    const wasPressed = gamepadState[flag];
+    gamepadState[flag] = pressed;
+    return pressed && !wasPressed;
+}
+
 // Poll gamepad input
 function pollGamepad() {
     const gamepads = navigator.getGamepads();
@@ -306,27 +319,13 @@ function pollGamepad() {
     pollGamepadMovement(gamepad);
 
     // A button (index 0) - Shoot
-    const shootButton = gamepad.buttons[0]?.pressed ?? false;
-    if (shootButton && !gamepadState.shootPressed) {
-        shoot();
-    }
-    gamepadState.shootPressed = shootButton;
+    if (wasJustPressed(gamepad, 0, 'shootPressed')) shoot();
 
     // Start button (index 9) - Pause
-    const pauseButton = gamepad.buttons[9]?.pressed ?? false;
-    if (pauseButton && !gamepadState.pausePressed) {
-        togglePause();
-    }
-    gamepadState.pausePressed = pauseButton;
+    if (wasJustPressed(gamepad, 9, 'pausePressed')) togglePause();
 
-    // Select button (index 8) - Restart when game over
-    const restartButton = gamepad.buttons[8]?.pressed ?? false;
-    if (restartButton && !gamepadState.restartPressed) {
-        if (phase === 'gameOver') {
-            restartGame();
-        }
-    }
-    gamepadState.restartPressed = restartButton;
+    // Select button (index 8) - Restart when game over. The phase is checked last, so that the button's state is always remembered
+    if (wasJustPressed(gamepad, 8, 'restartPressed') && phase === 'gameOver') restartGame();
 }
 
 // Background image
@@ -581,9 +580,7 @@ function updateAliens() {
     const currentSpeed = alienSpeed * speedMultiplier;
     updateMarch(speedMultiplier);
 
-    aliens.forEach(alien => {
-        if (!alien.alive) return;
-
+    aliveAliens.forEach(alien => {
         alien.x += currentSpeed * alienDirection * deltaTime;
 
         if (alien.x <= 0 || alien.x + alien.width >= canvas.width) {
@@ -600,58 +597,47 @@ function updateAliens() {
 
     if (hitEdge) {
         alienDirection *= -1;
-        aliens.forEach(alien => {
-            if (alien.alive) alien.y += alienDropDistance; // No deltaTime - instant drop
+        aliveAliens.forEach(alien => {
+            alien.y += alienDropDistance; // No deltaTime - instant drop
         });
     }
 }
 
+/**
+ * Check if a bullet overlaps an alien or the player
+ * @param {Bullet | AlienBullet} bullet
+ * @param {Alien | Player} target
+ * @returns {boolean}
+ */
+function bulletHits(bullet, target) {
+    return bullet.x < target.x + target.width &&
+        bullet.x + bulletWidth > target.x &&
+        bullet.y < target.y + target.height &&
+        bullet.y + bulletHeight > target.y;
+}
+
 // Handle bullet hits, end the game if the aliens reach the player and start the next level when they are all destroyed
 function checkCollisions() {
-    // Player bullets vs aliens
-    const bulletsToRemove = new Set();
+    // Player bullets vs aliens. Each bullet can only hit one alien
+    bullets = bullets.filter(bullet => {
+        const hitAlien = aliens.find(alien => alien.alive && bulletHits(bullet, alien));
+        if (!hitAlien) return true;
 
-    for (let bulletIndex = 0; bulletIndex < bullets.length; bulletIndex++) {
-        const bullet = bullets[bulletIndex];
-
-        for (const alien of aliens) {
-            if (alien.alive &&
-                bullet.x < alien.x + alien.width &&
-                bullet.x + bulletWidth > alien.x &&
-                bullet.y < alien.y + alien.height &&
-                bullet.y + bulletHeight > alien.y) {
-
-                alien.alive = false;
-                explodeAlien(alien);
-                sounds.alienHit();
-                bulletsToRemove.add(bulletIndex);
-                gameState.score += alien.type * 10;
-                updateScore();
-                break; // Bullet can only hit one alien
-            }
-        }
-    }
-
-    // Remove hit bullets
-    bullets = bullets.filter((_, index) => !bulletsToRemove.has(index));
+        hitAlien.alive = false;
+        explodeAlien(hitAlien);
+        sounds.alienHit();
+        gameState.score += hitAlien.type * 10;
+        updateScore();
+        return false;
+    });
 
     // Alien bullets vs player
-    const alienBulletsToRemove = new Set();
+    alienBullets = alienBullets.filter(bullet => {
+        if (!bulletHits(bullet, player)) return true;
 
-    for (let index = 0; index < alienBullets.length; index++) {
-        const bullet = alienBullets[index];
-
-        if (bullet.x < player.x + player.width &&
-            bullet.x + bulletWidth > player.x &&
-            bullet.y < player.y + player.height &&
-            bullet.y + bulletHeight > player.y) {
-
-            alienBulletsToRemove.add(index);
-            loseLife();
-        }
-    }
-
-    alienBullets = alienBullets.filter((_, index) => !alienBulletsToRemove.has(index));
+        loseLife();
+        return false;
+    });
 
     // Check if aliens reached the top of the player's ship
     aliens.forEach(alien => {
@@ -695,7 +681,7 @@ function loseLife() {
 function updateHitPause() {
     hitPauseTimer = Math.max(0, hitPauseTimer - deltaTime);
     if (hitPauseTimer === 0 && phase !== 'gameOver') {
-        player.x = NATIVE_WIDTH / 2 - 10;
+        player.x = playerStartX;
         resetCamping();
     }
 }
@@ -706,8 +692,7 @@ function updateHitPause() {
  */
 function setPaused(paused) {
     phase = paused ? 'paused' : 'playing';
-    const touchPauseElement = document.getElementById('touchPause');
-    if (touchPauseElement) touchPauseElement.textContent = paused ? 'Resume' : 'Pause';
+    setText('touchPause', paused ? 'Resume' : 'Pause');
 }
 
 // Pause or resume, if a game is being played
@@ -729,20 +714,37 @@ function nextLevel() {
     sounds.levelCleared();
 }
 
+/**
+ * Set the text of a page element, if it exists
+ * @param {string} id
+ * @param {string | number} text
+ */
+function setText(id, text) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = String(text);
+}
+
+/**
+ * Show or hide a panel, if it exists
+ * @param {string} id
+ * @param {boolean} visible
+ */
+function setPanelVisible(id, visible) {
+    const element = document.getElementById(id);
+    if (element) element.style.display = visible ? 'block' : 'none';
+}
+
 // Update UI
 function updateScore() {
-    const scoreElement = document.getElementById('score');
-    if (scoreElement) scoreElement.textContent = gameState.score.toString();
+    setText('score', gameState.score);
 }
 
 function updateLives() {
-    const livesElement = document.getElementById('lives');
-    if (livesElement) livesElement.textContent = gameState.lives.toString();
+    setText('lives', gameState.lives);
 }
 
 function updateLevel() {
-    const levelElement = document.getElementById('level');
-    if (levelElement) levelElement.textContent = gameState.level.toString();
+    setText('level', gameState.level);
 }
 
 // End game. Can be called more than once in a frame, but only the first call does anything
@@ -750,10 +752,8 @@ function endGame() {
     if (phase === 'gameOver') return;
     phase = 'gameOver';
     sounds.gameOver();
-    const finalScoreElement = document.getElementById('finalScore');
-    const gameOverElement = document.getElementById('gameOver');
-    if (finalScoreElement) finalScoreElement.textContent = gameState.score.toString();
-    if (gameOverElement) gameOverElement.style.display = 'block';
+    setText('finalScore', gameState.score);
+    setPanelVisible('gameOver', true);
 }
 
 // Start game with selected difficulty
@@ -771,35 +771,29 @@ function startGame(difficulty) {
 
     setPaused(false);
 
-    player.x = NATIVE_WIDTH / 2 - 10;
+    player.x = playerStartX;
     bullets = [];
     alienBullets = [];
     particles = [];
     playerShotTimer = 0;
     hitPauseTimer = 0;
 
-    // Reset timing
-    lastFrameTime = 0;
-    deltaTime = 0;
+    lastFrameTime = 0; // Makes deltaTime 0 on the first frame
 
     createAliens();
     updateScore();
     updateLives();
     updateLevel();
 
-    const difficultyMenu = document.getElementById('difficultyMenu');
-    if (difficultyMenu) difficultyMenu.style.display = 'none';
+    setPanelVisible('difficultyMenu', false);
 }
 
 // Restart game - show difficulty menu again
 function restartGame() {
     phase = 'menu';
 
-    const gameOverElement = document.getElementById('gameOver');
-    if (gameOverElement) gameOverElement.style.display = 'none';
-
-    const difficultyMenu = document.getElementById('difficultyMenu');
-    if (difficultyMenu) difficultyMenu.style.display = 'block';
+    setPanelVisible('gameOver', false);
+    setPanelVisible('difficultyMenu', true);
 }
 
 // Draw everything
@@ -832,6 +826,22 @@ function draw() {
     }
 }
 
+// Advance the game by one frame, or only the hit pause while it lasts
+function updateGame() {
+    if (hitPauseTimer > 0) {
+        updateHitPause();
+        return;
+    }
+
+    if (touchFiring) shoot();
+    updatePlayer();
+    updateCamping();
+    updateBullets();
+    updateAliens();
+    updateParticles();
+    checkCollisions();
+}
+
 /**
  * Run one frame and schedule the next. Never stops, so the gamepad also works after game over
  * @param {number} currentTime Milliseconds, from requestAnimationFrame
@@ -844,38 +854,17 @@ function gameLoop(currentTime) {
     // Poll gamepad input every frame (even when game over for restart)
     pollGamepad();
 
-    if (phase === 'menu') {
-        // Waiting for difficulty selection
-        requestAnimationFrame(gameLoop);
-        return;
-    }
-
     if (phase === 'gameOver') {
         // Let the flash from the final hit fade out
         if (hitPauseTimer > 0) {
             updateHitPause();
             draw();
         }
-        // Keep polling for restart input
-        requestAnimationFrame(gameLoop);
-        return;
+    } else if (phase !== 'menu') {
+        if (phase === 'playing' && deltaTime > 0) updateGame();
+        draw();
     }
 
-    if (phase === 'playing' && deltaTime > 0) {
-        if (hitPauseTimer > 0) {
-            updateHitPause();
-        } else {
-            if (touchFiring) shoot();
-            updatePlayer();
-            updateCamping();
-            updateBullets();
-            updateAliens();
-            updateParticles();
-            checkCollisions();
-        }
-    }
-
-    draw();
     requestAnimationFrame(gameLoop);
 }
 
