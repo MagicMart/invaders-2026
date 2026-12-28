@@ -26,6 +26,7 @@ function resizeCanvas() {
 
     const scaleX = (window.innerWidth - paddingX - borderX) / NATIVE_WIDTH;
     const scaleY = (window.innerHeight - paddingY - surroundingsY) / NATIVE_HEIGHT;
+    // Never below half size, even if the page then has to scroll
     let scale = Math.max(0.5, Math.min(scaleX, scaleY));
     // Whole numbers keep pixels even, but below 2 rounding down would waste too much of a small screen
     scale = scale >= 2 ? Math.floor(scale) : Math.floor(scale * 100) / 100;
@@ -39,7 +40,7 @@ resizeCanvas();
 
 // Difficulty settings (speeds in pixels per second, shot delays in seconds)
 // Shot delays are the time between shots for the whole wave, not for each alien
-// campingDelay is how long the player can stay in one place before aliens aim at them, and then one in every aimedShotInterval shots is aimed
+// campingDelay is how long the player can stay in one place before aliens aim at them, and then one in every aimedShotInterval shots is aimed, not counting shots from aliens too close to aim (aimedShotMinHeight)
 const difficultySettings = {
     easy: { baseSpeed: 7.2, speedIncrement: 4.8, minShotDelay: 1.2, maxShotDelay: 2.4, campingDelay: 3, aimedShotInterval: 3 },
     medium: { baseSpeed: 12, speedIncrement: 7.2, minShotDelay: 0.7, maxShotDelay: 1.5, campingDelay: 2, aimedShotInterval: 2 },
@@ -48,16 +49,17 @@ const difficultySettings = {
 
 /** @type {'easy' | 'medium' | 'hard'} */
 let currentDifficulty = 'medium';
-let gameStarted = false;
+
+// What the game is doing. A hit pause isn't a phase, because hitPauseTimer can also be running while paused or after game over
+/** @type {GamePhase} */
+let phase = 'menu';
 
 // Game state
 /** @type {GameState} */
 let gameState = {
     score: 0,
     lives: 3,
-    level: 1,
-    paused: false,
-    gameOver: false
+    level: 1
 };
 
 // Player
@@ -118,7 +120,7 @@ const particlesPerExplosion = 24;
 const particleMaxSpeed = 60; // pixels per second
 const particleMaxLife = 0.5; // Seconds
 
-// Keyboard state
+// Keys being held. Touch steering also sets the arrow keys here
 /** @type {Record<string, boolean>} */
 const keys = {};
 
@@ -138,7 +140,7 @@ const gamepadState = {
 
 // Timing
 let lastFrameTime = 0; // Will be initialized on first frame
-let deltaTime = 0;
+let deltaTime = 0; // Seconds since the last frame, at most MAX_DELTA_TIME
 const MAX_DELTA_TIME = 0.1; // Cap at 100ms (10 FPS minimum)
 
 // Alien march
@@ -178,18 +180,18 @@ window.addEventListener('gamepaddisconnected', () => {
  * @param {Gamepad} gamepad
  */
 function pollGamepadMovement(gamepad) {
-    // Left stick X-axis (index 0) or D-pad
+    // Left stick X-axis (index 0), from -1 to 1, or D-pad left and right (indices 14 and 15)
     const axisX = gamepad.axes[0];
     const dpadLeft = gamepad.buttons[14]?.pressed ?? false;
     const dpadRight = gamepad.buttons[15]?.pressed ?? false;
 
-    // Movement: left stick or D-pad
+    // Stick positions within 0.3 of the center are ignored
     if (axisX < -0.3 || dpadLeft) {
         player.dx = -player.speed;
     } else if (axisX > 0.3 || dpadRight) {
         player.dx = player.speed;
     } else if (!keys['ArrowLeft'] && !keys['ArrowRight']) {
-        // Only reset if keyboard isn't being used
+        // Only reset if the keyboard or touch pad isn't steering
         player.dx = 0;
     }
 }
@@ -206,9 +208,7 @@ function pollGamepad() {
     // A button (index 0) - Shoot
     const shootButton = gamepad.buttons[0]?.pressed ?? false;
     if (shootButton && !gamepadState.shootPressed) {
-        if (!gameState.paused && !gameState.gameOver) {
-            shoot();
-        }
+        shoot();
     }
     gamepadState.shootPressed = shootButton;
 
@@ -222,7 +222,7 @@ function pollGamepad() {
     // Select button (index 8) - Restart when game over
     const restartButton = gamepad.buttons[8]?.pressed ?? false;
     if (restartButton && !gamepadState.restartPressed) {
-        if (gameState.gameOver) {
+        if (phase === 'gameOver') {
             restartGame();
         }
     }
@@ -302,12 +302,11 @@ function createAliens() {
     }
 }
 
-// Draw player
+// Draw the player, as a green rectangle if the image is still loading or failed to load
 function drawPlayer() {
     if (playerImage.complete && playerImage.naturalWidth > 0) {
         ctx.drawImage(playerImage, player.x, player.y, player.width, player.height);
     } else {
-        // Fallback to rectangle if image is still loading or failed to load
         ctx.fillStyle = '#0f0';
         ctx.fillRect(player.x, player.y, player.width, player.height);
     }
@@ -325,7 +324,7 @@ function alienColor(type) {
 }
 
 /**
- * Draw alien
+ * Draw an alien in the color of its type, unless it has been destroyed
  * @param {Alien} alien
  */
 function drawAlien(alien) {
@@ -341,7 +340,7 @@ function drawAlien(alien) {
 }
 
 /**
- * Draw bullet
+ * Draw one of the player's bullets
  * @param {Bullet} bullet
  */
 function drawBullet(bullet) {
@@ -350,7 +349,7 @@ function drawBullet(bullet) {
 }
 
 /**
- * Draw alien bullet
+ * Draw an alien bullet, magenta if it was aimed at the player and red otherwise
  * @param {AlienBullet} bullet
  */
 function drawAlienBullet(bullet) {
@@ -410,7 +409,7 @@ function updatePlayer() {
     }
 }
 
-// Update bullets
+// Move all bullets, and remove the player's at the top of the screen and the aliens' at the bottom
 function updateBullets() {
     bullets = bullets.filter(bullet => {
         bullet.y -= bulletSpeed * deltaTime;
@@ -454,7 +453,7 @@ function alienShoot(shooter) {
     sounds.alienShot();
 }
 
-// Update aliens
+// Move the aliens, dropping and turning them around at the edges, and run the wave's march and shots
 function updateAliens() {
     let hitEdge = false;
 
@@ -491,7 +490,7 @@ function updateAliens() {
     }
 }
 
-// Check collisions
+// Handle bullet hits, end the game if the aliens reach the player and start the next level when they are all destroyed
 function checkCollisions() {
     // Player bullets vs aliens
     const bulletsToRemove = new Set();
@@ -545,15 +544,15 @@ function checkCollisions() {
         }
     });
 
-    // Check if all aliens defeated
-    if (aliens.every(alien => !alien.alive)) {
+    // Check if all aliens defeated, unless the last life was lost in the same frame
+    if (phase === 'playing' && aliens.every(alien => !alien.alive)) {
         nextLevel();
     }
 }
 
-// Shoot a bullet, unless the menu is showing, play is frozen after a hit or the last shot was less than playerShotDelay ago
+// Shoot a bullet, unless the game isn't being played, play is frozen after a hit or the last shot was less than playerShotDelay ago
 function shoot() {
-    if (!gameStarted || hitPauseTimer > 0 || playerShotTimer > 0) return;
+    if (phase !== 'playing' || hitPauseTimer > 0 || playerShotTimer > 0) return;
     playerShotTimer = playerShotDelay;
 
     bullets.push({
@@ -579,30 +578,33 @@ function loseLife() {
 // Count down the hit pause, then move the player back to the center and restart the camping timer unless the game is over
 function updateHitPause() {
     hitPauseTimer = Math.max(0, hitPauseTimer - deltaTime);
-    if (hitPauseTimer === 0 && !gameState.gameOver) {
+    if (hitPauseTimer === 0 && phase !== 'gameOver') {
         player.x = NATIVE_WIDTH / 2 - 10;
         resetCamping();
     }
 }
 
 /**
- * Pause or resume, and show the matching label on the touch button
+ * Switch to the paused or playing phase, and show the matching label on the touch button
  * @param {boolean} paused
  */
 function setPaused(paused) {
-    gameState.paused = paused;
+    phase = paused ? 'paused' : 'playing';
     const touchPauseElement = document.getElementById('touchPause');
     if (touchPauseElement) touchPauseElement.textContent = paused ? 'Resume' : 'Pause';
 }
 
 // Pause or resume, if a game is being played
 function togglePause() {
-    if (!gameStarted || gameState.gameOver) return;
-    setPaused(!gameState.paused);
-    if (!gameState.paused) initAudio(); // The browser may have stopped audio while the page was hidden
+    if (phase === 'playing') {
+        setPaused(true);
+    } else if (phase === 'paused') {
+        setPaused(false);
+        initAudio(); // The browser may have stopped audio while the page was hidden
+    }
 }
 
-// Next level
+// Start the next level, with a new wave of faster aliens
 function nextLevel() {
     gameState.level++;
     alienSpeed += difficultySettings[currentDifficulty].speedIncrement;
@@ -629,8 +631,8 @@ function updateLevel() {
 
 // End game. Can be called more than once in a frame, but only the first call does anything
 function endGame() {
-    if (gameState.gameOver) return;
-    gameState.gameOver = true;
+    if (phase === 'gameOver') return;
+    phase = 'gameOver';
     sounds.gameOver();
     const finalScoreElement = document.getElementById('finalScore');
     const gameOverElement = document.getElementById('gameOver');
@@ -643,16 +645,13 @@ function endGame() {
 function startGame(difficulty) {
     initAudio();
     currentDifficulty = difficulty;
-    gameStarted = true;
     alienSpeed = difficultySettings[difficulty].baseSpeed;
     alienDirection = 1;
 
     gameState = {
         score: 0,
         lives: 3,
-        level: 1,
-        paused: false,
-        gameOver: false
+        level: 1
     };
 
     setPaused(false);
@@ -679,7 +678,7 @@ function startGame(difficulty) {
 
 // Restart game - show difficulty menu again
 function restartGame() {
-    gameStarted = false;
+    phase = 'menu';
 
     const gameOverElement = document.getElementById('gameOver');
     if (gameOverElement) gameOverElement.style.display = 'none';
@@ -710,7 +709,7 @@ function draw() {
         ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
-    if (gameState.paused) {
+    if (phase === 'paused') {
         ctx.fillStyle = '#0f0';
         ctx.font = '20px Courier New';
         ctx.textAlign = 'center';
@@ -718,36 +717,25 @@ function draw() {
     }
 }
 
-// Game loop
 /**
+ * Run one frame and schedule the next. Never stops, so the gamepad also works after game over
  * @param {number} currentTime Milliseconds, from requestAnimationFrame
  */
 function gameLoop(currentTime) {
-    // Calculate delta time
-    if (lastFrameTime === 0) {
-        // First frame - don't update physics
-        lastFrameTime = currentTime;
-        deltaTime = 0;
-    } else {
-        deltaTime = (currentTime - lastFrameTime) / 1000; // Convert to seconds
-        lastFrameTime = currentTime;
-
-        // Clamp delta time to prevent huge jumps
-        if (deltaTime > MAX_DELTA_TIME) {
-            deltaTime = MAX_DELTA_TIME;
-        }
-    }
+    // Seconds since the last frame, capped to prevent huge jumps. 0 on the first frame, so nothing moves
+    deltaTime = lastFrameTime === 0 ? 0 : Math.min((currentTime - lastFrameTime) / 1000, MAX_DELTA_TIME);
+    lastFrameTime = currentTime;
 
     // Poll gamepad input every frame (even when game over for restart)
     pollGamepad();
 
-    if (!gameStarted) {
+    if (phase === 'menu') {
         // Waiting for difficulty selection
         requestAnimationFrame(gameLoop);
         return;
     }
 
-    if (gameState.gameOver) {
+    if (phase === 'gameOver') {
         // Let the flash from the final hit fade out
         if (hitPauseTimer > 0) {
             updateHitPause();
@@ -758,7 +746,7 @@ function gameLoop(currentTime) {
         return;
     }
 
-    if (!gameState.paused && deltaTime > 0) {
+    if (phase === 'playing' && deltaTime > 0) {
         if (hitPauseTimer > 0) {
             updateHitPause();
         } else {
@@ -786,9 +774,7 @@ document.addEventListener('keydown', (e) => {
         player.dx = player.speed;
     } else if (e.key === ' ') {
         e.preventDefault();
-        if (!gameState.paused && !gameState.gameOver) {
-            shoot();
-        }
+        shoot();
     } else if (e.key === 'p' || e.key === 'P') {
         togglePause();
     } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
@@ -848,7 +834,7 @@ function setupTouchControls() {
     fireButton.addEventListener('pointerdown', () => {
         touchFiring = true;
         // Shoot now, because a quick tap can end before the next frame
-        if (!gameState.paused && !gameState.gameOver) shoot();
+        shoot();
     });
     const stopFiring = () => {
         touchFiring = false;
@@ -861,14 +847,19 @@ function setupTouchControls() {
 }
 setupTouchControls();
 
-// Pause when the page is hidden, such as when switching apps or tabs, and release every control because the release events can be missed
-document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
+// Pause when the player leaves the game, and release every control because the release events can be missed
+function pauseWhenAway() {
     movePointerId = null;
     touchFiring = false;
     setTouchDirection(0);
-    if (gameStarted && !gameState.gameOver) setPaused(true);
+    if (phase === 'playing') setPaused(true);
+}
+
+// Switching tabs, or apps on a phone, hides the page. Switching windows on a desktop can leave it visible, so blur is needed too
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseWhenAway();
 });
+window.addEventListener('blur', pauseWhenAway);
 
 // Start game loop (waits for difficulty selection)
 requestAnimationFrame(gameLoop);
