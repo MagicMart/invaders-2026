@@ -583,7 +583,8 @@ function updateAliens() {
     aliveAliens.forEach(alien => {
         alien.x += currentSpeed * alienDirection * deltaTime;
 
-        if (alien.x <= 0 || alien.x + alien.width >= canvas.width) {
+        // Only the edge ahead counts. After a slow frame the aliens can still be past the edge they just turned at, and would drop again every frame
+        if (alienDirection < 0 ? alien.x <= 0 : alien.x + alien.width >= canvas.width) {
             hitEdge = true;
         }
     });
