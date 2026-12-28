@@ -373,9 +373,10 @@ function updateCamping() {
     if (!wasCamping && isCamping()) sounds.campingLock();
 }
 
-// Initialize aliens and their pose, the wave's shot timer, the march and camping. Uses the player's position, so set that first
+// Initialize aliens, their direction and their pose, the wave's shot timer, the march and camping. Uses the player's position, so set that first
 function createAliens() {
     aliens = [];
+    alienDirection = 1;
     resetCamping();
     alienShotTimer = randomShotDelay();
     marchTimer = marchInterval;
@@ -761,7 +762,6 @@ function startGame(difficulty) {
     initAudio();
     currentDifficulty = difficulty;
     alienSpeed = difficultySettings[difficulty].baseSpeed;
-    alienDirection = 1;
 
     gameState = {
         score: 0,
