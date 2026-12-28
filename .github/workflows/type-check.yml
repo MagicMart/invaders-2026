@@ -1,0 +1,18 @@
+name: Type check
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  type-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # The major version is pinned so a new TypeScript release can't start failing unrelated pull requests
+      - run: npx --yes -p typescript@7 tsc -p jsconfig.json
