@@ -100,6 +100,105 @@ let alienDirection = 1;
 let alienDropDistance = 8; // Native pixels per drop
 const alienSpeedUpMultiplier = 3; // Added to a base multiplier of 1 as aliens are destroyed, so the last alien moves at almost 4x alienSpeed
 
+// Alien sprites: two poses for each alien type, swapped on every march note. Each # is one native pixel, in a grid of alienWidth by alienHeight
+/** @type {Record<number, Path2D[]>} */
+const alienSprites = {
+    // Octopus
+    1: [
+        createSprite([
+            '.....######.....',
+            '...##########...',
+            '..############..',
+            '.##############.',
+            '.###...##...###.',
+            '.###...##...###.',
+            '.##############.',
+            '.##############.',
+            '...###....###...',
+            '..##..####..##..',
+            '.##..........##.',
+            '##............##'
+        ]),
+        createSprite([
+            '.....######.....',
+            '...##########...',
+            '..############..',
+            '.##############.',
+            '.###...##...###.',
+            '.###...##...###.',
+            '.##############.',
+            '.##############.',
+            '....##....##....',
+            '...##.####.##...',
+            '..##........##..',
+            '...##......##...'
+        ])
+    ],
+    // Crab
+    2: [
+        createSprite([
+            '....#......#....',
+            '.....#....#.....',
+            '....########....',
+            '...##########...',
+            '..###..##..###..',
+            '..###..##..###..',
+            '.##############.',
+            '.##############.',
+            '.#.##########.#.',
+            '.#.#........#.#.',
+            '.#.#........#.#.',
+            '.....######.....'
+        ]),
+        createSprite([
+            '....#......#....',
+            '.#...#....#...#.',
+            '.#..########..#.',
+            '.#.##########.#.',
+            '.####..##..####.',
+            '.####..##..####.',
+            '.##############.',
+            '..############..',
+            '...##########...',
+            '....#......#....',
+            '...#........#...',
+            '..#..........#..'
+        ])
+    ],
+    // Squid
+    3: [
+        createSprite([
+            '.......##.......',
+            '......####......',
+            '.....######.....',
+            '....########....',
+            '...##########...',
+            '...##..##..##...',
+            '...##########...',
+            '...##########...',
+            '.....#.##.#.....',
+            '....#.#..#.#....',
+            '...#.#....#.#...',
+            '..#.#......#.#..'
+        ]),
+        createSprite([
+            '.......##.......',
+            '......####......',
+            '.....######.....',
+            '....########....',
+            '...##########...',
+            '...##..##..##...',
+            '...##########...',
+            '...##########...',
+            '.....#.##.#.....',
+            '....#......#....',
+            '....#......#....',
+            '.....#....#.....'
+        ])
+    ]
+};
+let alienFrame = 0; // Index of the pose all aliens are in, 0 or 1
+
 // Alien bullets
 /** @type {AlienBullet[]} */
 let alienBullets = [];
@@ -150,7 +249,7 @@ let marchTimer = 0; // Seconds until the next note, set by createAliens and afte
 let marchStep = 0; // Index of the next note in marchNotes
 
 /**
- * Play the next march note when its timer runs out
+ * Play the next march note and swap the aliens' pose when the march timer runs out
  * @param {number} speedMultiplier How much faster the aliens are moving than with a full wave
  */
 function updateMarch(speedMultiplier) {
@@ -161,6 +260,7 @@ function updateMarch(speedMultiplier) {
     playTone('square', freq, freq * 0.8, 0.12, 0.1);
     marchStep = (marchStep + 1) % marchNotes.length;
     marchTimer = marchInterval / speedMultiplier;
+    alienFrame = 1 - alienFrame;
 }
 
 // Gamepad event listeners
@@ -273,13 +373,14 @@ function updateCamping() {
     if (!wasCamping && isCamping()) sounds.campingLock();
 }
 
-// Initialize aliens, the wave's shot timer, the march and camping. Uses the player's position, so set that first
+// Initialize aliens and their pose, the wave's shot timer, the march and camping. Uses the player's position, so set that first
 function createAliens() {
     aliens = [];
     resetCamping();
     alienShotTimer = randomShotDelay();
     marchTimer = marchInterval;
     marchStep = 0;
+    alienFrame = 0;
     for (let row = 0; row < alienRows; row++) {
         // Different point values
         let type = 1;
@@ -324,19 +425,33 @@ function alienColor(type) {
 }
 
 /**
- * Draw an alien in the color of its type, unless it has been destroyed
+ * Turn rows of text into a path that can be filled in any color
+ * @param {string[]} rows Each # is a filled pixel, anything else is empty
+ * @returns {Path2D}
+ */
+function createSprite(rows) {
+    const path = new Path2D();
+    rows.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) {
+            if (row[x] === '#') path.rect(x, y, 1, 1);
+        }
+    });
+    return path;
+}
+
+/**
+ * Draw an alien in its current pose and the color of its type, unless it has been destroyed
  * @param {Alien} alien
  */
 function drawAlien(alien) {
     if (!alien.alive) return;
 
+    ctx.save();
+    // Whole pixels keep the sprite crisp
+    ctx.translate(Math.round(alien.x), Math.round(alien.y));
     ctx.fillStyle = alienColor(alien.type);
-
-    // Simple alien shape
-    ctx.fillRect(alien.x + 2, alien.y, 12, 8);
-    ctx.fillRect(alien.x, alien.y + 4, 16, 6);
-    ctx.fillRect(alien.x + 4, alien.y + 10, 2, 2);
-    ctx.fillRect(alien.x + 10, alien.y + 10, 2, 2);
+    ctx.fill(alienSprites[alien.type][alienFrame]);
+    ctx.restore();
 }
 
 /**
