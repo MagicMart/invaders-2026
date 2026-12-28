@@ -13,6 +13,8 @@ A browser game in plain JavaScript with no dependencies, `package.json`, build s
   npx --yes -p typescript tsc -p jsconfig.json
   ```
 
+GitHub Actions runs the same check on pull requests and on pushes to `master` (`.github/workflows/type-check.yml`).
+
 Behaviour changes can only be verified by playing the game in a browser.
 
 ## Architecture
