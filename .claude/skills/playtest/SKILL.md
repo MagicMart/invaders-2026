@@ -14,6 +14,7 @@ This needs the `mcp__claude-in-chrome__*` tools. If they aren't available or don
 1. Serve the repository root in the background: `python -m http.server 8123 --bind 127.0.0.1`. If the port is taken, use another. Don't stop a server you didn't start.
 2. Open `http://127.0.0.1:8123/index.html` in a tab of your own. Reload after every code change.
 3. Run the setup below with `javascript_tool`. Reloading removes it.
+4. Confirm the browser loaded the code you are testing, because Chrome can run a cached copy of a script even after opening the page again. Check that `String(functionName)` contains the change. If it doesn't, serve on a port you haven't used yet, which has no cache. Check again after every code change.
 
 ```js
 window.pageErrors = [];
@@ -99,7 +100,6 @@ Swap the width and height for landscape. Keep both smaller than the browser wind
 - The game pauses when the window loses focus or the tab is hidden. If nothing moves, check `phase` before suspecting a bug.
 - The `computer` tool's key presses are too short to move the ship. Use `press('ArrowRight')`, `step`, then `press('ArrowRight', false)`.
 - `window.requestAnimationFrame` stays replaced until a reload, so the game looks frozen between steps.
-- Scripts from the tab see a cached file if the reload was served from cache. If a change seems to have no effect, check the function's source with `String(functionName)`.
 - A surprise may come from the test setup. Reproduce it from a fresh reload before reporting it.
 
 ## Finish
