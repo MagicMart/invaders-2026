@@ -4,7 +4,9 @@ A Space Invaders-style arcade game for the browser, written in plain JavaScript 
 
 ## Play
 
-Download or clone the repository and open `index.html` in a browser. There is nothing to install or build.
+Play online at <https://invaders-2026.martintudor.workers.dev/>.
+
+To run it on your own computer, download or clone the repository and open `index.html` in a browser. There is nothing to install or build.
 
 To serve it locally instead, run this in the project folder and open <http://localhost:8000>:
 
