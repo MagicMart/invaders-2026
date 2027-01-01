@@ -43,6 +43,10 @@ Game logic is in `game.js` and sound is in `audio.js`. Both are ES modules, so t
 
 Cloudflare serves the repository root as static files (`wrangler.jsonc`) and builds branches as previews. Every file is uploaded unless `.assetsignore` lists it, so add new files the game doesn't load there.
 
+## Comments
+
+After editing a `.js` file, run the `comment-check` skill in check mode, once the edits for the task are finished.
+
 ## SonarQube
 
 The SonarQube extension reports in the VS Code Problems panel. After editing a `.js` file, check its diagnostics and fix any warnings the change introduced. An empty result can mean the file isn't open, not that it is clean. Fix the underlying problem rather than silencing the rule; if a rule doesn't suit this project, say so instead of working around it.
