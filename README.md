@@ -24,6 +24,7 @@ Choose Easy, Medium or Hard with the mouse or a tap to start.
 | Shoot | Space | A | Fire, held to keep shooting |
 | Pause | P | Start | Pause |
 | Mute / unmute | M | | Mute |
+| Music off / on, keeping the sound effects | N | | Music off |
 | Return to the menu after game over | Click Play Again | Select | Tap Play Again |
 
 The game also pauses when you switch to another tab or app.

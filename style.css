@@ -206,7 +206,8 @@ button:hover {
     }
 
     #touchControls #touchPause,
-    #touchControls #touchMute {
+    #touchControls #touchMute,
+    #touchControls #touchMusic {
         bottom: calc(132px + env(safe-area-inset-bottom));
         width: 88px;
         height: 44px;
@@ -220,6 +221,11 @@ button:hover {
 
     #touchControls #touchMute {
         right: calc(12px + env(safe-area-inset-right));
+    }
+
+    #touchControls #touchMusic {
+        left: calc(50% - 44px); /* Centered */
+        font-size: 14px; /* Fits the longer label */
     }
 
     #touchMove span.pressed,
@@ -244,5 +250,13 @@ button:hover {
     #touchControls #touchMute {
         top: calc(12px + env(safe-area-inset-top));
         bottom: auto;
+    }
+
+    /* Below the mute button */
+    #touchControls #touchMusic {
+        top: calc(68px + env(safe-area-inset-top));
+        right: calc(12px + env(safe-area-inset-right));
+        bottom: auto;
+        left: auto;
     }
 }
