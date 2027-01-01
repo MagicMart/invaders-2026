@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A browser game in plain JavaScript with no dependencies, `package.json`, build step, linter or tests.
 
-- Run: open `index.html` in a browser, or serve the folder with `python -m http.server`.
+- Run: serve the folder with `python -m http.server` and open <http://localhost:8000>. Opening `index.html` from disk doesn't work, because browsers block modules there.
 - Type check (`jsconfig.json` turns on strict checking of JSDoc types for every `.js` file, so files don't need `//@ts-check`):
 
   ```
@@ -19,9 +19,9 @@ Behaviour changes can only be verified by playing the game in a browser.
 
 ## Architecture
 
-Game logic is in `game.js` and sound is in `audio.js`. Both are classic scripts (not modules, which browsers block when `index.html` is opened from disk), so they share one global scope. `index.html` loads `audio.js` first. `types.js` holds only JSDoc typedefs; `game.js` pulls them in with a `/// <reference>` comment and `index.html` does not load it.
+Game logic is in `game.js` and sound is in `audio.js`. Both are ES modules, so their variables aren't global. `index.html` loads only `game.js`, which imports what it needs from `audio.js`. `types.js` holds only JSDoc typedefs and must not import or export anything, or the types stop being visible everywhere; `game.js` pulls them in with a `/// <reference>` comment and `index.html` does not load it.
 
-**Canvas and DOM split.** The playfield is drawn on a canvas with a fixed 320x240 native resolution, scaled in CSS (`resizeCanvas`) with smoothing disabled. The scale is a whole number from 2 up, and fractional below that so small screens aren't wasted. All positions and sizes in game code are in native pixels. Score, lives, level, the difficulty menu and the game-over panel are HTML elements, so state changes must be pushed to the DOM (`updateScore`, `updateLives`, `updateLevel`). Buttons call `startGame`, `restartGame`, `togglePause` and `toggleMute` through inline `onclick` attributes, so those functions must stay global.
+**Canvas and DOM split.** The playfield is drawn on a canvas with a fixed 320x240 native resolution, scaled in CSS (`resizeCanvas`) with smoothing disabled. The scale is a whole number from 2 up, and fractional below that so small screens aren't wasted. All positions and sizes in game code are in native pixels. Score, lives, level, the difficulty menu and the game-over panel are HTML elements, so state changes must be pushed to the DOM (`updateScore`, `updateLives`, `updateLevel`). Buttons are connected with `addEventListener` in `game.js`, because inline `onclick` attributes can't reach functions in a module. The difficulty buttons pass their `data-difficulty` to `startGame`, so it must be a key of `difficultySettings`.
 
 **Game flow.** One `requestAnimationFrame` loop runs from page load and never stops. `phase` (`'menu'`, `'playing'`, `'paused'` or `'gameOver'`) decides what each frame does. After the player is hit, `hitPauseTimer` also freezes play briefly while the screen flashes. It isn't a phase, because it can also be running while paused or after game over. `restartGame` only returns to the difficulty menu; the actual reset happens in `startGame`, so new per-game state must be reset there. State that restarts with every wave belongs in `createAliens`, which both `startGame` and `nextLevel` call.
 

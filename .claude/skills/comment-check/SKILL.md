@@ -28,7 +28,7 @@ Run the type check command in CLAUDE.md and use its errors instead of checking t
 - callers in `.js` files passing the wrong number or type of arguments
 - a type name that doesn't exist
 
-It does **not** report a missing `@returns`, `@param` tags in the wrong order, a wrong default value in `[name=value]`, or anything written in prose. It also doesn't see the inline `onclick` calls in `index.html`. Check all of those by hand.
+It does **not** report a missing `@returns`, `@param` tags in the wrong order, a wrong default value in `[name=value]`, or anything written in prose. It also doesn't check the `data-difficulty` values and element IDs in `index.html` that `game.js` uses. Check all of those by hand.
 
 ## What to look for
 
@@ -106,7 +106,7 @@ Only when the user asks to add JSDoc to, or document, an existing file. Never st
 5. For an object shape used by more than one function, reuse a `@typedef` from `types.js`, or add one there.
 6. Write the blocks:
    - Follow the style of the existing blocks. If a function has a `//` comment above it, move its text into the new block instead of keeping both.
-   - Keep descriptions to one line where possible. Say what the name and types don't: units, null cases, side effects (DOM updates, globals changed), allowed values.
+   - Keep descriptions to one line where possible. Say what the name and types don't: units, null cases, side effects (DOM updates, module variables changed), allowed values.
    - If there is nothing extra to say, describe the result in a few plain words. Don't pad it.
    - Never invent a reason for odd code. List it as a question.
 7. Leave other existing comments alone, apart from adding missing tags to an existing block. Report wrong ones as in report mode.

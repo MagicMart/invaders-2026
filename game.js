@@ -1,4 +1,5 @@
 /// <reference path="./types.js" />
+import { initAudio, playTone, sounds, toggleMute } from './audio.js';
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('gameCanvas'));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
@@ -868,6 +869,16 @@ function gameLoop(currentTime) {
 
     requestAnimationFrame(gameLoop);
 }
+
+// Buttons
+const difficultyButtons = /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('#difficultyMenu button'));
+difficultyButtons.forEach((button) => {
+    const difficulty = /** @type {'easy' | 'medium' | 'hard'} */ (button.dataset.difficulty);
+    button.addEventListener('click', () => startGame(difficulty));
+});
+document.getElementById('playAgain')?.addEventListener('click', restartGame);
+document.getElementById('touchPause')?.addEventListener('click', togglePause);
+document.getElementById('touchMute')?.addEventListener('click', toggleMute);
 
 // Keyboard controls
 document.addEventListener('keydown', (e) => {

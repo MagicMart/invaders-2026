@@ -21,7 +21,7 @@ function loadMuted() {
 }
 
 // Turn sound on or off and save the choice
-function toggleMute() {
+export function toggleMute() {
     muted = !muted;
     if (masterGain) masterGain.gain.value = muted ? 0 : 1;
     try {
@@ -41,7 +41,7 @@ function updateMuteLabel() {
 }
 
 // Set up audio on the first call, and resume it if the browser has stopped it, such as during a phone call
-function initAudio() {
+export function initAudio() {
     if (!audioCtx) {
         audioCtx = new AudioContext();
         masterGain = audioCtx.createGain();
@@ -70,7 +70,7 @@ function initAudio() {
  * @param {number} volume 0 to 1
  * @param {number} [delay] Seconds to wait before it starts
  */
-function playTone(type, startFreq, endFreq, duration, volume, delay = 0) {
+export function playTone(type, startFreq, endFreq, duration, volume, delay = 0) {
     if (!audioCtx || !masterGain) return;
     const start = audioCtx.currentTime + delay;
     const end = start + duration;
@@ -111,7 +111,7 @@ function playNoise(duration, volume) {
     source.stop(end);
 }
 
-const sounds = {
+export const sounds = {
     playerShot: () => playTone('square', 880, 220, 0.15, 0.06),
     alienShot: () => playTone('sawtooth', 330, 110, 0.2, 0.04),
     campingLock: () => {

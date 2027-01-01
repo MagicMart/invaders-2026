@@ -20,24 +20,23 @@
         <div id="touchControls">
             <div id="touchMove"><span>&#9664;&#xFE0E;</span><span>&#9654;&#xFE0E;</span></div>
             <button id="touchFire" type="button">FIRE</button>
-            <button id="touchPause" type="button" onclick="togglePause()">Pause</button>
-            <button id="touchMute" type="button" onclick="toggleMute()">Mute</button>
+            <button id="touchPause" type="button">Pause</button>
+            <button id="touchMute" type="button">Mute</button>
         </div>
         <div id="gameOver">
             <h2>GAME OVER</h2>
             <p>Final Score: <span id="finalScore">0</span></p>
-            <button onclick="restartGame()">Play Again</button>
+            <button id="playAgain" type="button">Play Again</button>
         </div>
         <div id="difficultyMenu">
             <h2>SPACE INVADERS</h2>
             <p>Select Difficulty</p>
-            <button onclick="startGame('easy')">Easy</button>
-            <button onclick="startGame('medium')">Medium</button>
-            <button onclick="startGame('hard')">Hard</button>
+            <button type="button" data-difficulty="easy">Easy</button>
+            <button type="button" data-difficulty="medium">Medium</button>
+            <button type="button" data-difficulty="hard">Hard</button>
         </div>
     </div>
 
-    <script src="audio.js"></script>
-    <script src="game.js"></script>
+    <script type="module" src="game.js"></script>
 </body>
 </html>
