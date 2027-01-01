@@ -1,5 +1,5 @@
 /// <reference path="./types.js" />
-import { initAudio, playTone, sounds, toggleMute } from './audio.js';
+import { initAudio, playMusicDrum, playMusicNote, playTone, sounds, toggleMusic, toggleMute } from './audio.js';
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('gameCanvas'));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
@@ -271,22 +271,78 @@ const MAX_DELTA_TIME = 0.1; // Cap at 100ms (10 FPS minimum)
 // Alien march
 const marchNotes = [98, 87, 78, 73]; // Hz
 const marchInterval = 0.8; // Seconds between notes with a full wave, shortened as aliens are destroyed
-let marchTimer = 0; // Seconds until the next note, set by createAliens and after each note
-let marchStep = 0; // Index of the next note in marchNotes
+const stepsPerMarchNote = 4; // Melody steps for each march note
+let marchTimer = 0; // Seconds until the next melody step, set by createAliens and after each step
+let marchStep = 0; // Melody steps played in this wave
+
+// Music played over the march, which is its bass line
+/** @type {Record<string, number>} */
+const noteFrequencies = { // Hz
+    D4: 293.7, Eb4: 311.1, F4: 349.2, 'F#4': 370, G4: 392, A4: 440, Bb4: 466.2,
+    C5: 523.3, D5: 587.3, Eb5: 622.3, F5: 698.5, G5: 784
+};
+// One melody for each level, then around again. Each line is one round of marchNotes, each group is one march note, and . is a rest
+const melodies = [
+    createMelody([
+        'G4 . Bb4 D5   C5 . A4 .    Bb4 . G4 Bb4   A4 . F#4 .',
+        'G4 . Bb4 D5   F5 . C5 .    Eb5 . D5 Bb4   A4 . . .',
+        'D5 . D5 Bb4   C5 . C5 A4   Bb4 . Bb4 G4   A4 . F#4 D4',
+        'G4 Bb4 D5 G5  F5 . C5 A4   Bb4 G4 Eb4 G4  F#4 A4 D5 .'
+    ]),
+    createMelody([
+        'G4 D4 G4 Bb4  F4 A4 C5 A4  Eb4 G4 Bb4 G4  D4 F#4 A4 F#4',
+        'D5 . Bb4 G4   C5 . A4 F4   Bb4 . G4 Eb4   A4 . . .',
+        'G4 Bb4 D5 Bb4 F4 A4 C5 A4  Eb4 G4 Bb4 G4  D4 F#4 A4 D5',
+        'G5 . D5 .     F5 . C5 .    Eb5 . Bb4 .    D5 . A4 F#4'
+    ])
+];
 
 /**
- * Play the next march note and swap the aliens' pose when the march timer runs out
+ * Turn lines of note names into a list of melody steps
+ * @param {string[]} lines
+ * @returns {number[]} Hz for each step, or 0 for a rest
+ */
+function createMelody(lines) {
+    return lines.flatMap(line => {
+        const names = line.split(/\s+/);
+        console.assert(names.length === marchNotes.length * stepsPerMarchNote, 'Melody line should last one round of the march:', line);
+        console.assert(names.every(name => name === '.' || name in noteFrequencies), 'Melody line has an unknown note:', line);
+        return names.map(name => noteFrequencies[name] ?? 0);
+    });
+}
+
+/**
+ * Play the march and the music over it, and swap the aliens' pose on every march note
  * @param {number} speedMultiplier How much faster the aliens are moving than with a full wave
  */
 function updateMarch(speedMultiplier) {
+    const stepDuration = marchInterval / stepsPerMarchNote / speedMultiplier;
     marchTimer -= deltaTime;
-    if (marchTimer > 0) return;
+    // Adding to the timer keeps the rhythm even between frames. A slow frame can be longer than a step, so it may play more than one
+    while (marchTimer <= 0) {
+        playMarchStep(stepDuration);
+        marchTimer += stepDuration;
+    }
+}
 
-    const freq = marchNotes[marchStep];
-    playTone('square', freq, freq * 0.8, 0.12, 0.1);
-    marchStep = (marchStep + 1) % marchNotes.length;
-    marchTimer = marchInterval / speedMultiplier;
-    alienFrame = 1 - alienFrame;
+/**
+ * Play one melody step, with a march note on the first step of each group and a drum on the third
+ * @param {number} stepDuration Seconds
+ */
+function playMarchStep(stepDuration) {
+    const stepInGroup = marchStep % stepsPerMarchNote;
+    if (stepInGroup === 0) {
+        const freq = marchNotes[marchStep / stepsPerMarchNote % marchNotes.length];
+        playTone('square', freq, freq * 0.8, 0.12, 0.1);
+        alienFrame = 1 - alienFrame;
+    } else if (stepInGroup === 2) {
+        playMusicDrum();
+    }
+
+    const melody = melodies[(gameState.level - 1) % melodies.length];
+    const melodyFreq = melody[marchStep % melody.length];
+    if (melodyFreq > 0) playMusicNote(melodyFreq, stepDuration);
+    marchStep++;
 }
 
 // Gamepad event listeners
@@ -975,6 +1031,7 @@ difficultyButtons.forEach((button) => {
 document.getElementById('playAgain')?.addEventListener('click', restartGame);
 document.getElementById('touchPause')?.addEventListener('click', togglePause);
 document.getElementById('touchMute')?.addEventListener('click', toggleMute);
+document.getElementById('touchMusic')?.addEventListener('click', toggleMusic);
 
 // Keyboard controls
 document.addEventListener('keydown', (e) => {
@@ -991,6 +1048,8 @@ document.addEventListener('keydown', (e) => {
         togglePause();
     } else if ((e.key === 'm' || e.key === 'M') && !e.repeat) {
         toggleMute();
+    } else if ((e.key === 'n' || e.key === 'N') && !e.repeat) {
+        toggleMusic();
     }
 });
 

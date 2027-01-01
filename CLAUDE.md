@@ -35,7 +35,7 @@ Game logic is in `game.js` and sound is in `audio.js`. Both are ES modules, so t
 
 **Touch layout.** The touch buttons show only under `@media (pointer: coarse)` in `style.css`. They have fixed positions, and `body` padding reserves their space, which `resizeCanvas` subtracts. If a button changes size, change the padding too.
 
-**Sound.** Effects are generated with Web Audio in `audio.js` (`playTone`, `playNoise`, the `sounds` table); there are no audio files. `startGame` calls `initAudio` because browsers need a user gesture first, and before that sounds do nothing. Everything is routed through `masterGain`, which is how mute works, so new sounds must connect to it too. The alien march stays in `game.js` because it depends on `deltaTime` and the wave's speed.
+**Sound.** Effects are generated with Web Audio in `audio.js` (`playTone`, `playNoise`, the `sounds` table); there are no audio files. `startGame` calls `initAudio` because browsers need a user gesture first, and before that sounds do nothing. Everything is routed through `masterGain`, which is how mute works, so new sounds must connect to it too. Music also goes through `musicGain`, which is how the music toggle works. The alien march and the melody over it stay in `game.js` (`updateMarch`, `melodies`) because they depend on `deltaTime` and the wave's speed. The march is the music's bass line, but it is an effect, so it keeps playing when music is off.
 
 **Assertions.** Use `console.assert` for assumptions that types can't express, not a throwing helper, because an exception in `gameLoop` stops the game for good. Don't use it for anything types already guarantee or for conditions that can happen in normal play.
 
