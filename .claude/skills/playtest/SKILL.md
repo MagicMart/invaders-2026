@@ -18,10 +18,19 @@ The scripts are modules, so their variables can't be reached from outside. Test 
 3. Open `http://127.0.0.1:8123/index.html` in a tab of your own. After every code change, make the copy again and reload.
 4. Run the setup below with `javascript_tool`. Reloading removes it.
 5. Confirm the browser loaded the code you are testing, because Chrome can run a cached copy of a script even after opening the page again. Check that `inGame('String(functionName)')` contains the change. If it doesn't, serve on a port you haven't used yet, which has no cache. Check again after every code change.
+6. Read the console once with `read_console_messages` and the pattern `.`, because errors and failed assertions from loading the page, such as the sprite check in `createSprite`, happen before the setup can record them.
+
+After testing, check that `pageErrors` is empty. It holds both errors and failed assertions.
 
 ```js
 window.pageErrors = [];
 window.addEventListener('error', e => pageErrors.push(e.message));
+// A failed console.assert only logs, so record it too
+const realAssert = console.assert.bind(console);
+console.assert = (ok, ...message) => {
+    if (!ok) pageErrors.push('Assertion failed: ' + message.join(' '));
+    realAssert(ok, ...message);
+};
 // Stop the real loop, so that only step() advances the game
 const realRequestFrame = window.requestAnimationFrame.bind(window);
 window.requestAnimationFrame = () => 0;
