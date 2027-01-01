@@ -11,10 +11,13 @@ This needs the `mcp__claude-in-chrome__*` tools. If they aren't available or don
 
 ## Start
 
-1. Serve the repository root in the background: `python -m http.server 8123 --bind 127.0.0.1`. If the port is taken, use another. Don't stop a server you didn't start.
-2. Open `http://127.0.0.1:8123/index.html` in a tab of your own. Reload after every code change.
-3. Run the setup below with `javascript_tool`. Reloading removes it.
-4. Confirm the browser loaded the code you are testing, because Chrome can run a cached copy of a script even after opening the page again. Check that `String(functionName)` contains the change. If it doesn't, serve on a port you haven't used yet, which has no cache. Check again after every code change.
+The scripts are modules, so their variables can't be reached from outside. Test a copy with one extra line that adds `inGame(code)`, which runs code inside `game.js`. Never add that line to the project itself.
+
+1. Copy `index.html`, `style.css`, `audio.js`, `game.js` and `images` to a new folder in the scratchpad. Append this line to the copied `game.js`: `window.inGame = (code) => eval(code);`
+2. Serve the copy in the background: `python -m http.server 8123 --bind 127.0.0.1 --directory <copy>`. If the port is taken, use another. Don't stop a server you didn't start.
+3. Open `http://127.0.0.1:8123/index.html` in a tab of your own. After every code change, make the copy again and reload.
+4. Run the setup below with `javascript_tool`. Reloading removes it.
+5. Confirm the browser loaded the code you are testing, because Chrome can run a cached copy of a script even after opening the page again. Check that `inGame('String(functionName)')` contains the change. If it doesn't, serve on a port you haven't used yet, which has no cache. Check again after every code change.
 
 ```js
 window.pageErrors = [];
@@ -27,7 +30,7 @@ await Promise.race([new Promise(realRequestFrame), new Promise(resolve => setTim
 window.step = (seconds, each) => {
     const frames = Math.round(seconds * 60);
     for (let i = 0; i < frames; i++) {
-        gameLoop((lastFrameTime || 1000) + 1000 / 60);
+        inGame('gameLoop((lastFrameTime || 1000) + 1000 / 60)');
         each?.(i);
     }
 };
@@ -37,11 +40,13 @@ window.press = (key, down = true) =>
 
 `step(2)` runs two seconds of the game at 60 frames per second and draws the result, so a screenshot afterwards shows that exact moment. It gives the same timing every run. Keep the tab visible during the setup, because a hidden tab holds back the queued frame.
 
-Every top-level variable in `game.js` can be read and assigned by name (`phase`, `aliens`, `player`), but isn't on `window`. Return `JSON.stringify({...})` to see values.
+Inside `inGame`, every top-level variable in `game.js` can be read and assigned by name (`phase`, `aliens`, `player`), as in ``inGame(`alienShotTimer = Infinity; step(2); JSON.stringify({ phase, player })`)``. It returns the value of the last expression. Imports from `audio.js` can be called but not assigned.
+
+All code in the tables below runs inside `inGame`.
 
 ## Reach a state
 
-Start with `startGame('medium'); step(1 / 60);`. The first frame after `startGame` has a `deltaTime` of 0.
+Start with ``inGame(`startGame('medium'); step(1 / 60);`)``. The first frame after `startGame` has a `deltaTime` of 0.
 
 | To get | Do |
 |---|---|
@@ -70,7 +75,7 @@ Pick the rows the change touches:
 | Layout | A desktop screenshot, and the touch layout in portrait and landscape |
 | Sound | Only that nothing throws. Ask the user to listen |
 
-Then finish with a short run in real time: reload, start a game by clicking a difficulty button, press space and P with the `computer` tool, and take a screenshot. This covers the real loop and buttons, which the setup bypasses.
+Then finish with a short run of the real files in real time: serve the repository root on another port, open it, start a game by clicking a difficulty button, press space and P with the `computer` tool, and take a screenshot. This covers the real loop and buttons, which the setup bypasses.
 
 **Gamepad.** Replace `navigator.getGamepads` with a function returning `[pad]`, where `pad` is `{ axes: [0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) }`. Change `pad` between steps.
 
@@ -89,8 +94,7 @@ for (const rule of phone.document.styleSheets[0].cssRules) {
     // Replace only the pointer part, so that the orientation rule still applies correctly
     if (rule.media) rule.media.mediaText = rule.media.mediaText.replace('(pointer: coarse)', '(min-width: 0px)');
 }
-phone.resizeCanvas();
-phone.startGame('easy');
+phone.inGame(`resizeCanvas(); startGame('easy');`);
 ```
 
 Swap the width and height for landscape. Keep both smaller than the browser window, or the edges are cut off.
@@ -104,7 +108,7 @@ Swap the width and height for landscape. Keep both smaller than the browser wind
 
 ## Finish
 
-Close your tab and stop the server you started. Don't leave test code in the project.
+Close your tab and stop the servers you started. Don't leave test code in the project.
 
 Report, in this order:
 
