@@ -119,7 +119,7 @@ const alienDropDistance = 8; // Native pixels per drop
 const alienSpeedUpMultiplier = 3; // Added to a base multiplier of 1 as aliens are destroyed, so the last alien moves at almost 4x alienSpeed
 
 // Alien sprites: two poses for each alien type, swapped on every march note. Each # is one native pixel, in a grid of alienWidth by alienHeight
-/** @type {Record<number, Path2D[]>} */
+/** @type {Record<AlienType, Path2D[]>} */
 const alienSprites = {
     // Octopus
     1: [
@@ -404,6 +404,7 @@ function createAliens() {
     alienFrame = 0;
     for (let row = 0; row < alienRows; row++) {
         // Different point values
+        /** @type {AlienType} */
         let type = 1;
         if (row < 1) {
             type = 3;
@@ -438,7 +439,7 @@ function drawPlayer() {
 
 /**
  * Get the color for an alien type
- * @param {number} type
+ * @param {AlienType} type
  * @returns {string}
  */
 function alienColor(type) {
@@ -449,10 +450,12 @@ function alienColor(type) {
 
 /**
  * Turn rows of text into a path that can be filled in any color
- * @param {string[]} rows Each # is a filled pixel, anything else is empty
+ * @param {string[]} rows Each # is a filled pixel, anything else is empty. All rows must be the same length
  * @returns {Path2D}
  */
 function createSprite(rows) {
+    console.assert(rows.every(row => row.length === rows[0].length), 'Sprite rows must all be the same length');
+
     const path = new Path2D();
     rows.forEach((row, y) => {
         for (let x = 0; x < row.length; x++) {
@@ -676,6 +679,7 @@ function updateAliens() {
     // One random living alien shoots each time the wave's timer runs out
     alienShotTimer -= deltaTime;
     if (alienShotTimer <= 0) {
+        console.assert(aliveCount > 0, 'A wave with no living aliens should already have been replaced');
         alienShoot(aliveAliens[Math.floor(Math.random() * aliveCount)]);
         alienShotTimer = randomShotDelay();
     }

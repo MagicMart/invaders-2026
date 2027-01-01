@@ -37,6 +37,8 @@ Game logic is in `game.js` and sound is in `audio.js`. Both are ES modules, so t
 
 **Sound.** Effects are generated with Web Audio in `audio.js` (`playTone`, `playNoise`, the `sounds` table); there are no audio files. `startGame` calls `initAudio` because browsers need a user gesture first, and before that sounds do nothing. Everything is routed through `masterGain`, which is how mute works, so new sounds must connect to it too. The alien march stays in `game.js` because it depends on `deltaTime` and the wave's speed.
 
+**Assertions.** Use `console.assert` for assumptions that types can't express, not a throwing helper, because an exception in `gameLoop` stops the game for good. Don't use it for anything types already guarantee or for conditions that can happen in normal play.
+
 ## Deployment
 
 Cloudflare serves the repository root as static files (`wrangler.jsonc`) and builds branches as previews. Every file is uploaded unless `.assetsignore` lists it, so add new files the game doesn't load there.
