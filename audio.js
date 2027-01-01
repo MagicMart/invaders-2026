@@ -125,6 +125,14 @@ export const sounds = {
         playNoise(0.4, 0.12);
         playTone('sawtooth', 400, 50, 0.6, 0.1);
     },
+    shipDestroyed: () => {
+        playNoise(1, 0.25);
+        playTone('sawtooth', 200, 25, 1.2, 0.15);
+    },
+    shipBlast: () => {
+        playNoise(0.3, 0.12);
+        playTone('square', 140, 30, 0.3, 0.06);
+    },
     levelCleared: () => {
         [523, 659, 784, 1047].forEach((freq, i) => playTone('square', freq, freq, 0.12, 0.06, i * 0.1));
     },
