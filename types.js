@@ -28,7 +28,7 @@
  */
 
 /**
- * One piece of debris from a destroyed alien
+ * One piece of debris from a destroyed alien or the player's ship
  * @typedef {Object} Particle
  * @property {number} x
  * @property {number} y

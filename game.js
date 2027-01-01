@@ -237,6 +237,15 @@ const particlesPerExplosion = 24;
 const particleMaxSpeed = 60; // pixels per second
 const particleMaxLife = 0.5; // Seconds
 
+// The ship's explosion at the end of the game. The game-over panel waits for it, because it would cover most of it
+const shipExplosionDuration = 1.8; // Seconds
+const shipBlastsEnd = 0.8; // Seconds before the end when the smaller blasts stop
+const shipBlastInterval = 0.16; // Seconds between the smaller blasts
+const shipShakeDistance = 5; // Native pixels at the start, fading to 0
+const fireColors = ['#fff', '#ff0', '#f80', '#f00'];
+let shipExplosionTimer = 0; // Seconds until the panel is shown
+let shipBlastTimer = 0; // Seconds until the next smaller blast
+
 // Keys being held. Touch steering also sets the arrow keys here
 /** @type {Record<string, boolean>} */
 const keys = {};
@@ -415,8 +424,10 @@ function createAliens() {
     }
 }
 
-// Draw the player's ship
+// Draw the player's ship, unless it was destroyed by the game ending
 function drawPlayer() {
+    if (phase === 'gameOver') return;
+
     ctx.save();
     // Whole pixels keep the sprite crisp
     ctx.translate(Math.round(player.x), Math.round(player.y));
@@ -485,14 +496,38 @@ function drawAlienBullet(bullet) {
 }
 
 /**
- * Draw explosion particle, shrinking to 1 pixel as its life runs out
+ * Draw explosion particle, shrinking from 4 pixels to 1 over the last particleMaxLife seconds of its life
  * @param {Particle} particle
  */
 function drawParticle(particle) {
-    const size = Math.ceil(particle.life / particleMaxLife * 4);
+    const size = Math.min(4, Math.ceil(particle.life / particleMaxLife * 4));
     ctx.fillStyle = particle.color;
     // Whole pixels keep the debris crisp
     ctx.fillRect(Math.round(particle.x), Math.round(particle.y), size, size);
+}
+
+/**
+ * Add particles flying out from a point in all directions
+ * @param {number} x
+ * @param {number} y
+ * @param {string[]} colors Used in turn
+ * @param {number} [count]
+ * @param {number} [maxSpeed] Pixels per second
+ * @param {number} [maxLife] Seconds
+ */
+function burst(x, y, colors, count = particlesPerExplosion, maxSpeed = particleMaxSpeed, maxLife = particleMaxLife) {
+    for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (0.3 + Math.random() * 0.7) * maxSpeed;
+        particles.push({
+            x,
+            y,
+            dx: Math.cos(angle) * speed,
+            dy: Math.sin(angle) * speed,
+            life: (0.5 + Math.random() * 0.5) * maxLife,
+            color: colors[i % colors.length]
+        });
+    }
 }
 
 /**
@@ -500,17 +535,54 @@ function drawParticle(particle) {
  * @param {Alien} alien
  */
 function explodeAlien(alien) {
-    for (let i = 0; i < particlesPerExplosion; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const speed = (0.3 + Math.random() * 0.7) * particleMaxSpeed;
+    const color = alienColor(alien.type);
+    burst(alien.x + alien.width / 2, alien.y + alien.height / 2, ['#fff', color, color]);
+}
+
+// Blow up the player's ship with a shockwave, a fireball and pieces of the ship, and start the smaller blasts that follow
+function explodeShip() {
+    const x = player.x + player.width / 2;
+    const y = player.y + player.height / 2;
+
+    // The shockwave is a ring, because its particles all have the same speed
+    const ringParticles = 64;
+    const ringSpeed = 200; // pixels per second
+    for (let i = 0; i < ringParticles; i++) {
+        const angle = i / ringParticles * Math.PI * 2;
         particles.push({
-            x: alien.x + alien.width / 2,
-            y: alien.y + alien.height / 2,
-            dx: Math.cos(angle) * speed,
-            dy: Math.sin(angle) * speed,
-            life: (0.5 + Math.random() * 0.5) * particleMaxLife,
-            color: i % 3 === 0 ? '#fff' : alienColor(alien.type)
+            x,
+            y,
+            dx: Math.cos(angle) * ringSpeed,
+            dy: Math.sin(angle) * ringSpeed,
+            life: 0.7,
+            color: '#fff'
         });
+    }
+    burst(x, y, fireColors, 120, 110, 1.4);
+    burst(x, y, ['#0f0'], 50, 150, 1.8);
+
+    shipExplosionTimer = shipExplosionDuration;
+    shipBlastTimer = shipBlastInterval;
+    sounds.shipDestroyed();
+}
+
+// Set off smaller blasts around the wreck, then show the game-over panel
+function updateShipExplosion() {
+    if (shipExplosionTimer === 0) return;
+    shipExplosionTimer = Math.max(0, shipExplosionTimer - deltaTime);
+
+    shipBlastTimer -= deltaTime;
+    if (shipBlastTimer <= 0 && shipExplosionTimer > shipBlastsEnd) {
+        shipBlastTimer = shipBlastInterval;
+        const x = player.x + player.width / 2 + (Math.random() - 0.5) * 60;
+        const y = player.y - Math.random() * 30;
+        burst(x, y, fireColors, 30, 80, 0.8);
+        sounds.shipBlast();
+    }
+
+    if (shipExplosionTimer === 0) {
+        setPanelVisible('gameOver', true);
+        sounds.gameOver();
     }
 }
 
@@ -760,13 +832,13 @@ function updateLevel() {
     setText('level', gameState.level);
 }
 
-// End game. Can be called more than once in a frame, but only the first call does anything
+// End the game and blow up the player's ship. updateShipExplosion shows the game-over panel afterwards. Can be called more than once in a frame, but only the first call does anything
 function endGame() {
     if (phase === 'gameOver') return;
     phase = 'gameOver';
-    sounds.gameOver();
+    hitPauseTimer = hitPauseDuration; // Also flash when the aliens reached the player without a hit
     setText('finalScore', gameState.score);
-    setPanelVisible('gameOver', true);
+    explodeShip();
 }
 
 // Start game with selected difficulty
@@ -790,6 +862,7 @@ function startGame(difficulty) {
     particles = [];
     playerShotTimer = 0;
     hitPauseTimer = 0;
+    shipExplosionTimer = 0;
 
     lastFrameTime = 0; // Makes deltaTime 0 on the first frame
 
@@ -818,12 +891,18 @@ function draw() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
 
+    // Shake everything except the background, whose edges would show
+    ctx.save();
+    const shake = shipShakeDistance * shipExplosionTimer / shipExplosionDuration;
+    ctx.translate(Math.round((Math.random() * 2 - 1) * shake), Math.round((Math.random() * 2 - 1) * shake));
+
     drawPlayer();
 
     aliens.forEach(drawAlien);
     particles.forEach(drawParticle);
     bullets.forEach(drawBullet);
     alienBullets.forEach(drawAlienBullet);
+    ctx.restore();
 
     if (hitPauseTimer > 0) {
         const opacity = hitFlashOpacity * hitPauseTimer / hitPauseDuration;
@@ -868,8 +947,10 @@ function gameLoop(currentTime) {
     pollGamepad();
 
     if (phase === 'gameOver') {
-        // Let the flash from the final hit fade out
-        if (hitPauseTimer > 0) {
+        // Play the ship's explosion, and keep going until the flash has faded and the last particles are gone
+        if (shipExplosionTimer > 0 || hitPauseTimer > 0 || particles.length > 0) {
+            updateParticles();
+            updateShipExplosion();
             updateHitPause();
             draw();
         }
