@@ -75,6 +75,21 @@ const player = {
     speed: 72, // pixels per second
     dx: 0
 };
+// Each # is one native pixel, in a grid of the player's width by height
+const playerSprite = createSprite([
+    '.........##.........',
+    '.........##.........',
+    '........####........',
+    '........####........',
+    '..#....######....#..',
+    '..#...###..###...#..',
+    '.##..####..####..##.',
+    '.##.############.##.',
+    '.##################.',
+    '####################',
+    '####..########..####',
+    '.##.....####.....##.'
+]);
 
 // Freeze and screen flash when the player is hit
 const hitPauseDuration = 0.4; // Seconds
@@ -333,10 +348,6 @@ function pollGamepad() {
 const backgroundImage = new Image();
 backgroundImage.src = 'images/game_background.jpg';
 
-// Player image
-const playerImage = new Image();
-playerImage.src = 'images/player.png';
-
 /**
  * Pick a random delay before the wave's next shot, within the current difficulty's range
  * @returns {number} Delay in seconds
@@ -404,14 +415,14 @@ function createAliens() {
     }
 }
 
-// Draw the player, as a green rectangle if the image is still loading or failed to load
+// Draw the player's ship
 function drawPlayer() {
-    if (playerImage.complete && playerImage.naturalWidth > 0) {
-        ctx.drawImage(playerImage, player.x, player.y, player.width, player.height);
-    } else {
-        ctx.fillStyle = '#0f0';
-        ctx.fillRect(player.x, player.y, player.width, player.height);
-    }
+    ctx.save();
+    // Whole pixels keep the sprite crisp
+    ctx.translate(Math.round(player.x), Math.round(player.y));
+    ctx.fillStyle = '#0f0';
+    ctx.fill(playerSprite);
+    ctx.restore();
 }
 
 /**
