@@ -18,13 +18,17 @@
  */
 
 /**
+ * @typedef {1 | 2 | 3} AlienType Sets the sprite, the color and the points (type * 10)
+ */
+
+/**
  * @typedef {Object} Alien
  * @property {number} x
  * @property {number} y
  * @property {number} width
  * @property {number} height
  * @property {boolean} alive
- * @property {number} type 1 to 3, sets the color and the points (type * 10)
+ * @property {AlienType} type
  */
 
 /**
